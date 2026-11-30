@@ -86,8 +86,7 @@ class game:
         self.num_town = 0 
         self.living_medium = 0
 
-        num_living = 0
-        GF_ind = -99
+        self.num_living = 0
 
         self.night_num = int(gameRoot.find('Night').text) + 1
         # *** Add parsing for dead players that can act (Medium seance, Jester haunt)
@@ -123,12 +122,9 @@ class game:
                 if player_obj.faction == faction_dict["Mafia"]:
                     mafia_dict[player_obj.player_name] = player_obj
 
-                num_living = num_living + 1  
-                if((role_name == 'Godfather')):
-                    GF_ind = player_num # note which player is a living Godfather
-                    # *** there needs to be logic here for dueling Mafias
+                self.num_living += 1  
                 
-                elif((role_name == 'Medium')):
+                if((role_name == 'Medium')):
                     self.living_medium = 1
 
             if (role_name == "Necromancer") or (role_name == "Amnesiac"):
@@ -143,10 +139,7 @@ class game:
             self.players[vote_target].perpetuated["living_status"] = 0
 
         if mafia_dict:
-            self.mafia_obj = mafiaFactionClass(mafia_dict, self.night_num, num_living > int(len(self.players) / 2))
-        if(num_living > int(len(self.players) / 2)):
-            if(GF_ind > 0):
-                self.determineAvailableWiretaps(GF_ind)
+            self.mafia_obj = mafiaFactionClass(mafia_dict, self.night_num, self.num_living > int(len(self.players) / 2))
     
     def parseActionFile(self, action_file):
         self.action_queue = []
@@ -240,7 +233,6 @@ class game:
     def evaluateActions(self): 
         action_eval_map = {
             "arming" : self.resolveArm,
-            "wiretapping" : self.resolveWiretap,
             "igniting" : self.resolveIgnite,
             "reviving" : self.resolveRevive,
             "jailing" : self.resolveJail,
@@ -275,7 +267,7 @@ class game:
             "tracking" : self.queueResolution,
             "stalking" : self.queueResolution,
             "resolve_observing" : self.resolveObserve,
-            "determineVisits" : self.determineVisits
+            "wiretapping" : self.resolveWiretap
         } 
 
         #self.public_announcements = []
@@ -499,21 +491,6 @@ class game:
                             + self.players[result].player_name + ".")
         return 1  
 
-    #def resolveObserve(self, action_obj): # *** needs so much work lol
-    #    if self.observing is None:
-    #        self.observing = actionObject("determineVisits", [action_obj.player], targets = [action_obj.targets[0]])
-    #        self.observing.priority.append(action_obj.priority)
-    #        self.action_queue.append(self.observing)
-    #    else:
-    #        for remaining_action in self.action_queue: # *** this needs thorough testing
-    #            if  remaining_action.action == "determineVisits":
-    #                remaining_action.priority.append(action_obj.priority)
-    #                remaining_action.player.append(action_obj.player)
-    #                remaining_action.targets.append(action_obj.targets[0])
-    #                break
-
-    #    return 1
-
     def killPlayer(self, player_num, death_source):
         if death_source.action in death_message_dict:
             self.players[player_num].perpetuated["living_status"] = 0
@@ -659,8 +636,6 @@ class game:
                 queued_action.player = armed_mafia
                 mafia_obj.mafia_kill_targets.add(queued_action.targets[0])
                 armed_mafia.kill_target = queued_action.targets[0]
-                print(armed_mafia.player_name)
-                print(armed_mafia.kill_target)
                 break              
                  
         if killing == 0 and armed_mafia.actions:
@@ -669,8 +644,11 @@ class game:
         return 1
     
     def resolveWiretap(self, action_obj):
-        for target_num in action_obj.targets:
-            self.players[target_num].notifications.append("You were wiretapped!")
+        if self.num_living > (len(self.players)/2):
+            for target_num in action_obj.targets:
+                self.players[target_num].notifications.append("You were wiretapped!")
+        else: # *** if we're getting this, it's because wiretaps were possible when night started and people died so it no longer is. Need a parallel for voting.
+            self.narrator_announcements.append("Half of the original players are dead! This means no more wiretaps and role calls are legal.")
 
         return 1
 
@@ -834,15 +812,6 @@ class game:
 
     def resolveVest(self, action_obj):
         action_obj.player.innate_defense |= innate_defense_dict["vest"]
-    
-    def determineAvailableWiretaps(self, GF_ind):
-        num_mafia_living = 1
-        for player_ind, player in enumerate(self.players):
-                if((re.search("RM",self.categories[player_ind].slot_name) != None) & (player.perpetuated["living_status"] == 1)):
-                    num_mafia_living = num_mafia_living + 1
-
-        self.players[GF_ind].addAction("wiretapping", num_mafia_living)
-        self.players[GF_ind].max_actions += 1
 
     def resolveAttacks(self, resolve_obj):
         self.innate_defense_res_dict = {
@@ -933,13 +902,9 @@ class game:
                 self.resolveRegularAtks(atks_dict, defenses_dict, attacked_mafia_list, mafia_subset=True)
                 # randomly choose attack from attacks at first priority
                 r.shuffle(self.mafia_obj.first_attacks_on_shield)
-                print(self.mafia_obj.first_attacks_on_shield[0].targets[0].player_name)
-                print(self.mafia_obj.first_attacks_on_shield[0].targets[0].perpetuated["shield"])
                 for member in self.mafia_obj.members_dict:
                     if member != self.mafia_obj.first_attacks_on_shield[0].targets[0].player_name:
                         self.mafia_obj.members_dict[member].useShield()
-                        print(self.mafia_obj.members_dict[member].player_name)
-                        print(self.mafia_obj.members_dict[member].perpetuated["shield"])
 
         self.resolveRegularAtks(atks_dict, defenses_dict, attacked_players_list)
 
@@ -1040,101 +1005,6 @@ class game:
                 rev_player_num = self.players[attacked_player.player_num].actions[0].targets[0]
                 self.players[rev_player_num].perpetuated["living_status"] = 1
                 self.narrator_announcements.append(self.players[rev_player_num].player_name + " WAS REVIVED BY THE RETRIBUTIONIST!")
-    
-    def determineVisits(self, action_obj):
-        night_visits = {}
-        determined_night_visits = {} # I believe this could be made more memory efficient by not using 
-        # determined_night_visits and removing from night_visits once a determination has been made
-        # idk about speed efficiency. also idc that much probably
-
-        for obs_ind, player in enumerate(action_obj.player):
-            if ((action_obj.priority[obs_ind] == action_dict["watching"]["priority"])  # Lookout stuff
-                | (action_obj.priority[obs_ind] == action_dict["stalking"]["priority"])): 
-                visitors = action_obj.targets[obs_ind].visitors.copy() # *** Abs because visitors assigned already. Another sign to replace target_inds
-                visitors.remove(player) # remove self from visit list
-
-                num_visitors = len(visitors)
-                if num_visitors == 0:
-                    result = "wasn't visited by anyone" # *** need to check this phrasing
-                elif num_visitors == 1:
-                    result = "was visited by " + self.getPlayerAppearance(visitors[0], "name")
-                else:
-                    result = "was visited by"
-                    for visitor_ind in range(num_visitors):
-                        if visitor_ind == (num_visitors - 1):
-                            result = result + " and " + self.getPlayerAppearance(visitors[visitor_ind], "name")
-                        else:
-                            result = result + " " + self.getPlayerAppearance(visitors[visitor_ind], "name") 
-                            if num_visitors > 2:
-                                result = result + ","
-                
-                result = "Your target " + result + "!"
-                player.notifications.append(result)
-
-            if ((action_obj.priority[obs_ind] == action_dict["tracking"]["priority"]) # tracker stuff
-                | (action_obj.priority[obs_ind] == action_dict["stalking"]["priority"])): 
-                if not (night_visits):
-                    # construct dict of all night visits with the visitor's player_num as the key and the 
-                    # visited players' player_num in a list as the value
-                    for playa in self.players: # I am already using "player" in the overall for loop. Don't judge me
-                        for visitor in playa.visitors:
-                            night_visits.setdefault(visitor.player_num, []).append(playa.player_num)  
-                    all_visits = [visit for visitor in list(night_visits.values()) for visit in visitor]
-
-                    # this section can be un-commented to debug the list of all visits for the night
-                    #all_visitors = []
-                    #for visitor in night_visits.keys():
-                    #    for num_visits in range(len(night_visits[visitor])):
-                    #        all_visitors.append(visitor)
-                    #print(all_visitors)
-                    #for visit_ind, visitor in enumerate(all_visitors):
-                        #print(self.players[visitor].player_name + " to " + self.players[all_visits[visit_ind]].player_name)
-                
-                tracked_target = self.getPlayerAppearance(action_obj.targets[obs_ind]) # disguises swap who is effectively being tracked
-                
-                # obtain "result" where result is the player_num of the player that the target is tracked to
-                if(tracked_target.player_num in determined_night_visits):
-                    result = determined_night_visits[tracked_target.player_num]
-
-                else:
-                    if (tracked_target.player_num in night_visits): # case where the apparent target did make a visit
-                        if (len(night_visits[tracked_target.player_num]) == 1):
-                            result = night_visits[tracked_target.player_num][0]
-                        
-                        else: # (len(night_visits[tracked_target.player_num]) > 1)
-                            result = r.choice(night_visits[tracked_target.player_num]) # randomly determine which visit the Tracker sees
-                            determined_night_visits[tracked_target.player_num] = result # once a target has been randomly determined, any
-                            # tracks should return the same result
-
-                            # *** can implement functionality for evil players choosing their tracked target here
-                            indet_string = ("Random Tracker results for " + action_obj.player[obs_ind].player_name
-                                + " tracking " + action_obj.targets[obs_ind].player_name 
-                                + ", " + self.players[result].player_name 
-                                + " chosen. (Options: " + self.players[result].player_name
-                            )
-                            
-                            for visit in night_visits[tracked_target.player_num]:
-                                if visit != result:
-                                    indet_string += ", " + self.players[visit].player_name
-                            indet_string += ")"
-                            self.indeterminant.append(indet_string) # tell Narrator that an indeterminancy occured
-                    
-                    else: # if the apparent target did not visit, pull randomly from all the night's visits
-                        result = r.choice(all_visits)
-                        determined_night_visits[tracked_target.player_num] = result
-                        
-                        indet_string = ("Random Tracker results for " + action_obj.player[obs_ind].player_name
-                                + " tracking " + action_obj.targets[obs_ind].player_name 
-                                + ", " + self.players[result].player_name 
-                                + " chosen from list of all visits tonight. (" + str(len(all_visits)) + " total)"
-                                )
-                        self.indeterminant.append(indet_string)
-
-                player.notifications.append("Your target visited " + self.players[result].player_name + "!")
-                if(action_obj.targets[obs_ind].faction >= faction_dict["Mafia"]):
-                    action_obj.targets[obs_ind].notifications.append("You were tracked! They saw you visit "
-                        + self.players[result].player_name + ".")
-        return 1
 
     def getPlayerAppearance(self, player, use_case = None):
         if (use_case == "role"):
