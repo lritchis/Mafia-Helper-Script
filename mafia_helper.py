@@ -61,7 +61,8 @@ class game:
                 #    target_name = re.match(r'\(target\s([A-Za-z]+)\)',player_name).group()[0] # ***
                 #    player_name = re.sub(r'\(target\s([A-Za-z]+)\)',"",player_name)
 
-                self.players.append(player(player_name, player_num, role_name))
+                player_obj = player_class_map.get(role_name, player)(player_name, player_num, role_name)
+                self.players.append(player_obj)
                 player_num = player_num + 1
                 self.categories.append(roleSlot(slot_name, role_name))
             # if text input does not contain a valid role category, exit with error
@@ -69,23 +70,6 @@ class game:
                 sys.exit("Error, no valid role category detected in: " + current_line) 
     
     def parseGameTree(self, status_file,vote_target = None):
-        player_class_map = {
-            "Alchemist" : alchClass,             
-            "Bodyguard" : bodyguardClass,
-            "Cleric" : clericClass,
-            "Doctor" : docClass,
-            "Vigilante" : vigiClass,
-            "Medic" : medicClass,
-            "Veteran" : veteranClass,
-            "Janitor" : janitorClass,
-            "Mafioso" : mafiosoClass,
-            "Shapeshifter" : craigClass,
-            "Werewolf" : werewolfClass,
-            "Necromancer" : necroClass,
-            "Amnesiac" : amneClass,
-            "Doomsayer" : doomClass
-        }
-
         gameTree = ET.parse(status_file)
         gameRoot = gameTree.getroot()
         self.filename = gameRoot.tag
@@ -96,7 +80,8 @@ class game:
         # will add 1 for every Townie found. Compared to a logical condition for finding the last Townie this is easier and should be just as efficient
         self.players_dict = {}
         self.players_regex = "Mafia"
-        self.mafia_dict = {}
+        mafia_dict = {}
+        self.mafia_obj = None
         
         self.num_town = 0 
         self.living_medium = 0
@@ -122,8 +107,13 @@ class game:
             # *** What was this meant to be used for?
             if (role_class_dict[role_name]["faction"] == "Town"):
                 self.num_town += 1
-
+            
             player_obj = player_class_map.get(role_name, player)(player_name, player_num, role_name, self.night_num, perpetuated_element)
+            # *** check if default is running? I think it is
+            #if role_name in player_class_map:
+            #    player_obj = player_class_map[role_name](player_name, player_num, role_name, self.night_num, perpetuated_element)
+            #else:
+            #    player_obj = player(player_name, player_num, role_name, self.night_num, perpetuated_element)
 
             self.players_dict[player_obj.player_name] = player_obj
 
@@ -131,7 +121,7 @@ class game:
                 self.players_regex = self.players_regex + r"|" + player_obj.player_name
 
                 if player_obj.faction == faction_dict["Mafia"]:
-                    self.mafia_dict[player_obj.player_name] = player_obj
+                    mafia_dict[player_obj.player_name] = player_obj
 
                 num_living = num_living + 1  
                 if((role_name == 'Godfather')):
@@ -152,8 +142,8 @@ class game:
                 notified_player.getDeathInfo(self.players[vote_target], is_vote=1) # *** kinda brute force, hopefully change when making day phase script
             self.players[vote_target].perpetuated["living_status"] = 0
 
-        if self.mafia_dict:
-            self.mafia_dict["Mafia"] = mafiaGeneralClass(self.mafia_dict, self.night_num, num_living > int(len(self.players) / 2))
+        if mafia_dict:
+            self.mafia_obj = mafiaFactionClass(mafia_dict, self.night_num, num_living > int(len(self.players) / 2))
         if(num_living > int(len(self.players) / 2)):
             if(GF_ind > 0):
                 self.determineAvailableWiretaps(GF_ind)
@@ -180,7 +170,7 @@ class game:
                         player_num = self.players_dict[player_name].player_num
                         self.queueActions(self.players[player_num], action_text)
                     elif player_name == "Mafia":
-                        self.queueActions(self.mafia_dict["Mafia"], action_text)
+                        self.queueActions(self.mafia_obj, action_text)
                 else:
                     print("Warning, cannot evaluate action due to incorrect format. Ignoring line: " + current_line)
             #print(player_name)
@@ -195,7 +185,6 @@ class game:
             if(len(player.action_keywords) > 1):
                 for action_option in player.action_keywords[1:]:
                     all_actions_regex = all_actions_regex + r"|" + action_option
-
             # *** this is very finnicky and could likely be cleaned up considerably
             while(action_text != ""):
                 found = 0
@@ -241,11 +230,11 @@ class game:
                         # ***I don't know if it's logically possible to find an action that doesn't have a queue IF the action regex and action priority
                         # dicts are up to date, but I should probably add error checking anyways
                         break # break from for loop if action has been found at start of string
-                
                 if found == 0: # error case for looping through entire set of action options and not finding one in the text
                     sys.exit("No valid option found in: " + action_text)
 
-        #else: # *** idk if I need this or not
+        elif action_text:
+                sys.exit("No valid option found in: " + action_text)
             #print("This player apparently has no action options? " +player.role.role + " " + player.player_name) # *** might make this an error idk
 
     def evaluateActions(self): 
@@ -279,7 +268,7 @@ class game:
             "saving" : self.queueResolution,
             "self-saving" : self.queueResolution,
             "blessing" : self.queueBless,
-            "vesting" : self.setActionAttribute,
+            "vesting" : self.resolveVest,
             "resolve_attacking" : self.resolveAttacks,
             "resolve_binding" : self.resolveBinds,
             "watching" : self.queueResolution,
@@ -302,8 +291,8 @@ class game:
         # *** This is a temp fix and resolution stuff needs to be cleaned up
         self.resolution_dict = {}
 
-        if self.mafia_dict:
-            if not ((self.mafia_dict["Mafia"].actions) and self.mafia_dict["Mafia"].actions[0].action == "arming"): # *** change this to dict blah blah
+        if self.mafia_obj:
+            if not ((self.mafia_obj.actions) and self.mafia_obj.actions[0].action == "arming"): # *** change this to dict blah blah
                 sys.exit("Error, Mafia must arm a member.")
 
         self.action_queue.sort(key = lambda x: x.priority) # sort action queue by priority
@@ -333,7 +322,7 @@ class game:
                 # *** need to implement immunities
                 if not (action_obj.cancelled): # checking this again feels kinda gross but idk how to do that more cleanly 
                     # resolve any role-specific resource tracking or limitations # *** could word this comment better later
-                    if(getattr(action_obj.player, "act", 0)): # *** I should check this sooner and have the resolve actions in their own space? idk
+                    if(getattr(action_obj.player, "act", 0)): # *** this is technically not checking if this is a f'n
                         action_obj.player.act(action_obj)
 
                     # action_eval_map mapped to f'n to resolve particular action. Default value is 0 # *** could do some manner of error checking here but not gonna for now
@@ -472,7 +461,11 @@ class game:
                                 result = night_visits[tracked_target.player_num][0]
                             
                             else: # (len(night_visits[tracked_target.player_num]) > 1)
-                                result = r.choice(night_visits[tracked_target.player_num]) # randomly determine which visit the Tracker sees
+                                if getattr(tracked_target, "kill_target", 0): # armed Mafia always tracked to kill
+                                    result = tracked_target.kill_target
+                                else:
+                                    result = r.choice(night_visits[tracked_target.player_num]) # randomly determine which visit the Tracker sees
+                                
                                 determined_night_visits[tracked_target.player_num] = result # once a target has been randomly determined, any
                                 # tracks should return the same result
 
@@ -605,7 +598,7 @@ class game:
                         if remaining_action.priority > action_dict[res_action]["priority"]:
                             end_of_queue = 0
                             break
-                    queue_ind += end_of_queue + 1 # end_of_queue is 1 when we're placing at res at end of action queue. +1 for starting offset in for loop
+                    queue_ind += end_of_queue + 1 # end_of_queue is 1 when we're placing at res at end of action. +1 for starting offset in for loop
                 else:
                     queue_ind = 1
                 self.action_queue.insert(queue_ind, actionObject(res_action))
@@ -652,16 +645,24 @@ class game:
         mafia_obj = action_obj.player
         
         for member in mafia_obj.members_dict: # *** this can be much simpler with players_dict but don't feel like doing that overhaul rn
-            if member != "Mafia":
-                if mafia_obj.members_dict[member].player_num == action_obj.targets[0]:
-                    armed_mafia = mafia_obj.members_dict[member]
+            if mafia_obj.members_dict[member].player_num == action_obj.targets[0]:
+                armed_mafia = mafia_obj.members_dict[member]
+
+            if "killing" in mafia_obj.members_dict[member].action_keywords: # *** actually maybe can't simplify if I'm doing this, lol
+                for mafia_action in mafia_obj.members_dict[member].actions:
+                    if mafia_action.action == "killing":
+                        mafia_obj.mafia_kill_targets.add(mafia_action.targets[0])
 
         for queued_action in mafia_obj.actions: # *** I probably wanna make all class action lists into dicts eventually
             if queued_action.action == "killing":
                 killing = 1
                 queued_action.player = armed_mafia
+                mafia_obj.mafia_kill_targets.add(queued_action.targets[0])
+                armed_mafia.kill_target = queued_action.targets[0]
+                print(armed_mafia.player_name)
+                print(armed_mafia.kill_target)
                 break              
-                            
+                 
         if killing == 0 and armed_mafia.actions:
             sys.exit("Error: Armed Mafia cannot act if they do not kill. (Armed Mafia: " + armed_mafia.player_name + ")")
 
@@ -830,6 +831,9 @@ class game:
             self.queueResolution(action_obj)
 
         return 1
+
+    def resolveVest(self, action_obj):
+        action_obj.player.innate_defense |= innate_defense_dict["vest"]
     
     def determineAvailableWiretaps(self, GF_ind):
         num_mafia_living = 1
@@ -841,6 +845,14 @@ class game:
         self.players[GF_ind].max_actions += 1
 
     def resolveAttacks(self, resolve_obj):
+        self.innate_defense_res_dict = {
+            innate_defense_dict["shield"] : self.stoppedByShield,
+            innate_defense_dict["night_immune"] : self.stoppedByImmunity,
+            innate_defense_dict["maul_immune"] : self.stoppedByImmunity,
+            innate_defense_dict["vest"] : self.stoppedByVest,
+            0 : self.successfulAttack
+        }
+
         # *** TO-DO here:
         #       -add indeterminancy info
         #       -add BG/Arso interaction
@@ -902,19 +914,52 @@ class game:
                                 del atks_dict[player_num]
 
             if "mauling" in atks_dict[player_num].actions: # this means Bodyguard did not line up on a maul, since it'd be removed
-                for visitor in self.players[player_num].visitors:
-                    for maul in atks_dict[player_num].actions["mauling"]:
+                for maul in atks_dict[player_num].actions["mauling"]:
+                    for visitor in self.players[player_num].visitors:
+                    # *** updates here need tested
                         if visitor != maul.player:
                             atks_dict.setdefault(visitor.player_num, atkResObject(visitor.player_num))
                             atks_dict[visitor.player_num].addAction(actionObject("mauling_visitor", maul.player, [visitor]))
-                            # *** "You attacked someone!"" should go here?
-        # *** I think the inner loops can be written as a function for both bg and the general case, and will add stuff for bg?
-        attacked_players_list = [player_num for player_num in atks_dict] 
+                    atks_dict[player_num].addAction(actionObject("mauling_visitor", maul.player, [self.players[player_num]]))
+                del atks_dict[player_num].actions["mauling"]
+
+        attacked_players_list = [player_num for player_num in atks_dict]
+
+        # run self.resolveRegularAtks once with mafia_subset option set to True if Mafia members have a shield.
+        # this will find the members eligible for a shield, and then this conditional carries on to remove that shield from all other 
+        if self.night_num <= 2 and getattr(self.mafia_obj, "shield", 0):
+            attacked_mafia_list = [player_num for player_num in attacked_players_list if self.players[player_num].player_name in self.mafia_obj.members_dict]
+            if attacked_mafia_list: 
+                self.resolveRegularAtks(atks_dict, defenses_dict, attacked_mafia_list, mafia_subset=True)
+                # randomly choose attack from attacks at first priority
+                r.shuffle(self.mafia_obj.first_attacks_on_shield)
+                print(self.mafia_obj.first_attacks_on_shield[0].targets[0].player_name)
+                print(self.mafia_obj.first_attacks_on_shield[0].targets[0].perpetuated["shield"])
+                for member in self.mafia_obj.members_dict:
+                    if member != self.mafia_obj.first_attacks_on_shield[0].targets[0].player_name:
+                        self.mafia_obj.members_dict[member].useShield()
+                        print(self.mafia_obj.members_dict[member].player_name)
+                        print(self.mafia_obj.members_dict[member].perpetuated["shield"])
+
+        self.resolveRegularAtks(atks_dict, defenses_dict, attacked_players_list)
+
+            # We could remove entry from attacked list here if there were a reason to do that
+        # *** debug code
+        #print("After")
+        #for player_num in self.atks_dict:
+        #    print(player_num)
+        #    for atk_type in self.atks_dict[player_num].actions:
+        #        print(atk_type)
+
+        return 1
+
+    # *** probably want to move elsewhere later
+    def resolveRegularAtks(self, atks_dict, defenses_dict, attacked_players_list, mafia_subset = False):
         for player_num in attacked_players_list:
             atk_state = atks_dict[player_num].determineState(from_start = 1)
-            
+                        
             if player_num in defenses_dict:
-                defense_state = defenses_dict[player_num].determineState(from_start = 1, skip_bg = 1)
+                defense_state = defenses_dict[player_num].determineState(from_start = 1, skip_bg = 1) # *** I think I can improve this but idc rn
             else:
                 defense_state = None
 
@@ -928,36 +973,30 @@ class game:
                 else:
                     attack_obj = atks_dict[player_num].getAction()
                     attacked_player = self.players[player_num]
+
+                    atk_stopped = (atk_flags[attack_obj.action] & attacked_player.innate_defense)
+
+                    if mafia_subset == True:
+                        if atk_stopped:
+                            if attack_obj.priority < self.mafia_obj.first_atk_priority:
+                            # collect all attacks of lowest priority in list
+                                self.mafia_obj.first_atk_priority = attack_obj.priority
+                                self.mafia_obj.first_attacks_on_shield = [attack_obj]
+                            elif attack_obj.priority == self.mafia_obj.first_atk_priority:
+                                self.mafia_obj.first_attacks_on_shield.append(attack_obj)
+                        break
                     # cases:
                     # Night Immunity, vesting, shields
-                    if getattr(attacked_player, "vesting", 0) and (atk_flags[attack_obj.action] & 0b010):
-                        attacked_player.notifications.append("Someone tried to attack you but you were protected by your vest!")
-                        self.players[attack_obj.player.player_num].notifications.append("Your attack failed!")
-
-                    elif attacked_player.night_immune and (atk_flags[attack_obj.action] & 0b010):
-                        attacked_player.notifications.append("Someone tried to attack you but you were protected by you are immune!")
-                        self.players[attack_obj.player.player_num].notifications.append("Your attack failed!")
-
-                    elif (attacked_player.perpetuated.get("shield", 0) and not 
-                        (role_class_dict[attacked_player.role_name]["faction"] == faction_dict["NE"] and (atk_flags[attack_obj.action] & 0b1))):
-                        attacked_player.notifications.append("Someone tried to attack you but they broke your shield instead!")
-                        attacked_player.perpetuated["shield"] = 0
-                        if not(re.match("mauling", attack_obj.action) and (atk_flags[attack_obj.action] & 0b100)): # mauling and indirect attacks don't get an attack failure notification. Except SK if I make blocked stab indirect?***
-                            self.players[attack_obj.player.player_num].notifications.append("Your attack failed!") 
-
-                    else:
-                        # *** TO-DO: Technically need to make this optional
-                        if attack_obj.action == "stabbing":
-                            self.players[player_num].cleaned = 1
-                        self.killPlayer(player_num, attack_obj)
-
-                        # *** needs all the logic surrounding disguises and cleans. Also need to figure out announcement order.
-                        if(self.players[player_num].role_name == "Retributionist"):
-                            if self.players[player_num].actions:
-                                rev_player_num = self.players[player_num].actions[0].targets[0]
-                                self.players[rev_player_num].perpetuated["living_status"] = 1
-                                self.narrator_announcements.append(self.players[rev_player_num].player_name + " WAS REVIVED BY THE RETRIBUTIONIST!")
                     
+                    atk_stopped = atk_stopped & -atk_stopped
+                    # I did all this just to avoid having to check down the list of conditions each time.
+                    # Ultimately it probably was not worth it whatsoever, especially on the readability side of things. 
+                    # Uh, oh well ig. It was fun or something (it wasn't, really. maybe I learned something? /cope)
+                    if atk_stopped:
+                        self.atkStopped(attack_obj, attacked_player, atk_stopped)
+                    else:
+                        self.successfulAttack(attack_obj, attacked_player)
+
                     if (attack_obj.action == "mauling") | (attack_obj.action == "mauling_visitor") | (attack_obj.action == "alerting"):
                         # *** can be made better I think
                         self.players[attack_obj.player.player_num].notifications.append("You attacked someone!")
@@ -965,18 +1004,42 @@ class game:
                 atks_dict[player_num].actions[atk_state].pop(0)
                 if (not atks_dict[player_num].actions[atk_state]): # exhausted actions in this atk state, list empty
                     del atks_dict[player_num].actions[atk_state]
-                    atk_state = atks_dict[player_num].determineState(from_start = 1)
+                    atk_state = atks_dict[player_num].determineState(from_start = 1) # *** surely from_start should be 0 here? test
 
-            # We could remove entry from attacked list here if there were a reason to do that
+    def atkStopped(self, attack_obj, attacked_player, cause):
+        if action_dict[attack_obj.action]["is_visit"]:
+            attack_obj.player.notifications.append("Your attack failed!")
 
-        # *** debug code
-        #print("After")
-        #for player_num in self.atks_dict:
-        #    print(player_num)
-        #    for atk_type in self.atks_dict[player_num].actions:
-        #        print(atk_type)
+        self.innate_defense_res_dict[cause](attacked_player)
 
-        return 1
+    def stoppedByVest(self, attacked_player):
+        attacked_player.notifications.append("Someone tried to attack you but you were protected by your vest!")
+
+    def stoppedByImmunity(self, attacked_player):
+        attacked_player.notifications.append("Someone tried to attack you but you were protected but you are immune!")
+
+    def stoppedByShield(self, attacked_player):
+        attacked_player.notifications.append("Someone tried to attack you but they broke your shield instead!")
+        attacked_player.useShield()
+
+    def stoppedByShield(self, attacked_player):
+        attacked_player.notifications.append("Someone tried to attack you but they broke your shield instead!")
+        attacked_player.useShield()
+
+    def successfulAttack(self, attack_obj, attacked_player):
+        # *** TO-DO: Technically need to make this optional
+        if attack_obj.action == "stabbing":
+            self.players[attacked_player.player_num].cleaned = 1
+
+        # *** idk that this needs to be its own function, assess
+        self.killPlayer(attacked_player.player_num, attack_obj)
+
+        # *** needs all the logic surrounding disguises and cleans. Also need to figure out announcement order.
+        if(self.players[attacked_player.player_num].role_name == "Retributionist"):
+            if self.players[attacked_player.player_num].actions:
+                rev_player_num = self.players[attacked_player.player_num].actions[0].targets[0]
+                self.players[rev_player_num].perpetuated["living_status"] = 1
+                self.narrator_announcements.append(self.players[rev_player_num].player_name + " WAS REVIVED BY THE RETRIBUTIONIST!")
     
     def determineVisits(self, action_obj):
         night_visits = {}
@@ -1026,7 +1089,7 @@ class game:
                     #print(all_visitors)
                     #for visit_ind, visitor in enumerate(all_visitors):
                         #print(self.players[visitor].player_name + " to " + self.players[all_visits[visit_ind]].player_name)
-
+                
                 tracked_target = self.getPlayerAppearance(action_obj.targets[obs_ind]) # disguises swap who is effectively being tracked
                 
                 # obtain "result" where result is the player_num of the player that the target is tracked to

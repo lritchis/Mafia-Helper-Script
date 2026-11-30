@@ -2,7 +2,8 @@ import re
 
 # define what is imported from file
 __all__ = ["category_regex", "roles_regex", "action_dict", "death_message_dict", 
-           "atk_state_map", "num_atk_states", "atk_flags", "defense_state_map", "num_defense_states",
+           "atk_state_map", "num_atk_states", "defense_state_map", "num_defense_states",
+           "atk_flags", "innate_defense_dict",
            "startsWVowel", "investigator_categories_dict", 
            "role_class_dict", "faction_dict",
            "res_name_map"]
@@ -305,7 +306,7 @@ num_atk_states = len(atk_actions)
 # define attack characteristics flag: 0bABC
 # A is 1 if the attack is direct, 0 if indirect
 # B is 1 if it is stopped by Night Immunity or vest, 0 if not
-# C is 1 if is not stopped by an NE shield, 0 if it is (this one done counter-intuitively because of the negation on the condition)
+# C is 1 if is not stopped by an NE/NC/Mafia shield, 0 if it is (this one done counter-intuitively because of the negation on the condition)
 atk_flags = {
     "killing" : 0b110,
     "alerting" : 0b001,
@@ -316,6 +317,33 @@ atk_flags = {
     "stabbing" : 0b110,
     "mauling" : 0b100,
     "mauling_visitor" : 0b100
+}
+
+# define attack characteristics flag: 0bABCDE
+# A is 1 if is stopped by an Mafia shield
+# B is 1 if is stopped by an NE/NC shield
+# C is 1 if it is stopped by Night Immunity (C and B should always be the same)
+# D is 1 if it is stopped by maul immunity
+# E is 1 if it is stopped by vest
+# order here only (currently) matters for vest relative to shield for Necro. Ordered with priority from D to A. 
+atk_flags = {
+    "killing" : 0b11101,
+    "alerting" : 0b00000,
+    "trapping_atk" : 0b00000,
+    "sacrificing" : 0b00000,
+    "counterattacking" : 0b00000,
+    "shooting" : 0b00101,
+    "stabbing" : 0b11101,
+    "mauling" : 0b11010,
+    "mauling_visitor" : 0b11010
+}
+
+innate_defense_dict = {
+    "mafia_shield" : 0b10000, # *** remove I think
+    "shield" : 0b01000,
+    "night_immune" : 0b00100,
+    "maul_immune" : 0b00010,
+    "vest" : 0b00001
 }
 
 # *** vesting should not be a defense state, the action should create a night immune attribute

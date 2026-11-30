@@ -4,15 +4,17 @@ from global_def import faction_dict
 from global_def import role_class_dict
 from global_def import action_dict
 from global_def import startsWVowel
+from global_def import innate_defense_dict
 
 # define what is imported from file
 __all__ = ["player", 
            "alchClass", "bodyguardClass", "clericClass", "docClass",
            "vigiClass", "medicClass", "veteranClass", 
-           "mafiaGeneralClass", "janitorClass", "mafiosoClass", "craigClass",
+           "mafiaFactionClass", "RMClass", "janitorClass", "mafiosoClass", "craigClass",
            "werewolfClass",
            "necroClass", 
-           "amneClass", "doomClass"]
+           "amneClass", "doomClass",
+           "player_class_map"]       
 
 class player:  
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None): 
@@ -56,6 +58,8 @@ class player:
         self.visitors = []
         self.wiretapped = 0
         self.notifications = []
+
+        self.innate_defense = 0b00000
 
         # role-dependent variables
         self.faction = faction_dict[role_class_dict[role_name]["faction"]]
@@ -144,6 +148,9 @@ class player:
     def act(self, action_obj):
         # *** I may do error checking on actions here instead of when creating the action objects, idk
         return 1
+
+    def removeInnateDefense(self, value):
+        self.innate_defense -= value
 
     ## Player Class Helper Functions
     def updatePerpetuated (self, perpetuated_element):
@@ -472,11 +479,18 @@ class vigiClass (player):
     
             return 1 
 
-class mafiaGeneralClass:
+class mafiaFactionClass:
     def __init__(self, living_mafia_dict, night_num, wiretaps_available):
         self.members_dict = living_mafia_dict
+ 
+        if night_num != 0 and night_num <= 2:
+            self.first_attacks_on_shield = []
+            self.first_atk_priority = 99
 
+            self.shield = self.members_dict[next(iter(self.members_dict))].perpetuated["shield"]
+        
         self.actions = []
+        self.mafia_kill_targets = set()
         
         self.action_keywords = ["arming", "killing"]
         self.max_targets = [1, 1]
@@ -490,7 +504,24 @@ class mafiaGeneralClass:
     def act(self, action_obj):
         return 1
 
-class janitorClass (player):
+# *** need to make night immune class, need to make vest class? idk
+class RMClass (player):
+    def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
+        super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
+
+        if not perpetuated_element:
+            self.perpetuated["shield"] = 1
+
+        elif night_num <= 2:
+            self.perpetuated["shield"] = perpetuated_element.find("shield").text
+            if self.perpetuated["shield"]:
+                self.innate_defense |= innate_defense_dict["shield"]
+
+    def useShield(self):
+        self.innate_defense -= innate_defense_dict["shield"]
+        self.perpetuated["shield"] = 0
+
+class janitorClass (RMClass):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if (self.perpetuated["cleans"] > 0):
@@ -501,7 +532,7 @@ class janitorClass (player):
         self.perpetuated["cleans"] -= 1
         self.perpetuated["cleans_on"].add(action_obj.targets[0].player_num)
 
-class mafiosoClass (player):
+class mafiosoClass (RMClass):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if(self.perpetuated["shot"]):
@@ -511,7 +542,7 @@ class mafiosoClass (player):
     def act(self, action_obj):
         self.perpetuated["shot"] = 0 # *** needs to restore on failure
 
-class craigClass (player): # I am contractually obligated to specify that Craig means Shapeshifter.
+class craigClass (RMClass): # I am contractually obligated to specify that Craig means Shapeshifter.
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
 
@@ -536,7 +567,13 @@ class craigClass (player): # I am contractually obligated to specify that Craig 
         # because killing is lower on the priority list, I may check that as part of killing/arming? idk
         return 1
     
-class werewolfClass (player): 
+class nightImmuneClass (player):
+    def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
+        super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
+
+        self.innate_defense |= (innate_defense_dict["night_immune"])
+
+class werewolfClass (nightImmuneClass): 
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if night_num == 1 or night_num == 3:
@@ -544,6 +581,19 @@ class werewolfClass (player):
         else:
             self.addAction("mauling",1)
         self.max_actions += 1
+
+        self.innate_defense |=  innate_defense_dict["maul_immune"]
+
+class NENCShieldClass (player):
+    def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
+        super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
+
+        if self.perpetuated["shield"]:
+            self.innate_defense |= innate_defense_dict["shield"]
+
+    def useShield(self):
+        self.innate_defense -= innate_defense_dict["shield"]
+        self.perpetuated["shield"] = 0
 
 necro_actions_dict = {
     "Medium" : ["disguising"],
@@ -565,7 +615,7 @@ necro_actions_dict = {
     "Janitor" : ["cleaning"] # ***
 }
 
-class necroClass (player):
+class necroClass (NENCShieldClass):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         self.action_to_role_map = {}
@@ -645,3 +695,33 @@ class doomClass (player):
             self.addAction("dooming")
 
     # *** is act f'n necessary?
+
+#innate_defense_dict = {
+#    "vesting" : "Someone tried to attack you but you were protected by your vest!",
+#    "immunity" : "Someone tried to attack you but you were protected but you are immune!",
+#    "shield" : "Someone tried to attack you but they broke your shield instead!"
+#}
+
+player_class_map = {
+            "Alchemist" : alchClass,             
+            "Bodyguard" : bodyguardClass,
+            "Cleric" : clericClass,
+            "Doctor" : docClass,
+            "Vigilante" : vigiClass,
+            "Medic" : medicClass,
+            "Veteran" : veteranClass,
+            "Blackmailer" : RMClass,
+            "Consigliere" : RMClass,
+            "Consort" : RMClass,
+            "Courier" : RMClass,
+            "Disguiser" : RMClass,
+            "Janitor" : janitorClass,
+            "Mafioso" : mafiosoClass,
+            "Ritualist" : RMClass,
+            "Shapeshifter" : craigClass,
+            "Stalker" : RMClass,
+            "Werewolf" : werewolfClass,
+            "Necromancer" : necroClass,
+            "Amnesiac" : amneClass,
+            "Doomsayer" : doomClass
+        }
