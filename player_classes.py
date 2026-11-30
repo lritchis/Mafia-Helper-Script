@@ -80,7 +80,7 @@ class player:
                 "potions" : int(perpetuated_element.find("potions").text),
                 "gained_temp_immunities" : set()
             }
-            self.active_temp_immunities = self.readFromXML(perpetuated_element.find("gained_temp_immunities").text, set)
+            self.active_immunities = self.readFromXML(perpetuated_element.find("gained_temp_immunities").text, set)
             
         else:
             self.perpetuated = {

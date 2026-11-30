@@ -690,27 +690,52 @@ class game:
 
     def resolveHallow(self, action_obj):
         action_obj.targets[0].hallowed = 1
+
+    def grantTempImmunity(self, action_obj):
+        for target in action_obj.targets:
+            target.perpetuated["gained_temp_immunities"].add(action_obj.action)
     
     def resolveControl(self, action_obj):
         # *** does not actually implement a control
         # *** need to check against immunities
-        action_obj.targets[0].notifications.append("You were controlled!")
-        result = action_obj.targets[0].role_name                
-        if startsWVowel(result):
-            result = "an " + result
-        else:
-            result = "a " + result
+        
 
-        action_obj.player.notifications.append("Your target is " + result + "!")
+        if action_obj.action in action_obj.targets[0].active_immunities:
+            action_obj.player.notifications.append("Your control failed!")
+            action_obj.targets[0].notifications.append("Someone tried to control you, but you were immune!")
+
+        else:
+            # *** more to be done here with actually re-directing target, looking for if target is controlling, and paradox stuff ofc
+            action_obj.targets[0].notifications.append("You were controlled!")
+            result = action_obj.targets[0].role_name                
+            if startsWVowel(result):
+                result = "an " + result
+            else:
+                result = "a " + result
+
+            action_obj.player.notifications.append("Your target is " + result + "!")
+
+            self.grantTempImmunity(action_obj)
+
         return 1
     
     def resolveBlock(self, action_obj):
         target = action_obj.targets[0]
-        target.notifications.append("You were roleblocked!")
 
-        for queue_ind, remaining_action in enumerate(self.action_queue):
-            if remaining_action.player is target:
-                remaining_action.cancelled = 1
+        if action_obj.action in target.active_immunities:
+            target.notifications.append("Someone tried to roleblock you, but you were immune!")
+
+        else:
+            target.notifications.append("You were roleblocked!")
+
+            for action in target.actions:
+                if action.action != "blocking": # *** blah blah more to do here
+                    action.cancelled = 1
+
+            self.grantTempImmunity(action_obj)
+        #for queue_ind, remaining_action in enumerate(self.action_queue):
+        #    if remaining_action.player is target:
+        #        remaining_action.cancelled = 1
 
         return 1
 
@@ -732,8 +757,8 @@ class game:
     
     def resolveBlackmail(self, action_obj):
         target = action_obj.targets[0]
-        if "blackmailing" in target.active_temp_immunities:
-            target.notifications.append("Someone tried to blackmail you but you were blackmailed the previous night!")
+        if "blackmailing" in target.active_immunities:
+            target.notifications.append("Someone tried to blackmail you but you were immune!")
 
         else:
             noti_string = ("You were blackmailed!\n\n" 
@@ -748,7 +773,7 @@ class game:
 
             target.notifications.append(noti_string)
 
-            target.perpetuated["gained_temp_immunities"].add("blackmailing")
+            self.grantTempImmunity(action_obj)
                             # Old BMer notification
                             #"You were blackmailed!\n\n" \
                             #"You cannot speak, except for saying, 'I am blackmailed,' exactly once.\n" \
