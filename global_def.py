@@ -487,11 +487,12 @@ role_class_dict = {
 
     "Consort" : {"actions" : ["blocking"],
                 "faction" : "Mafia",
-                "immunities" : ["blocking"]
+                "immunities" : ["blocking"] # *** functionality is no longer used, might come back, re-assess later
     },
 
     "Courier" : {"actions" : ["transporting"],
-                "faction" : "Mafia"
+                "faction" : "Mafia",
+                "perpetuated" : {"kill-transport" : 1}
     },
 
     "Disguiser" : {"actions" : ["disguising"],

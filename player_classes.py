@@ -482,6 +482,8 @@ class vigiClass (player):
 class mafiaFactionClass:
     def __init__(self, living_mafia_dict, night_num, wiretaps_available):
         self.members_dict = living_mafia_dict
+        for member in self.members_dict:
+            self.members_dict[member].mafia_obj = self
  
         if night_num != 0 and night_num <= 2:
             self.first_attacks_on_shield = []
@@ -520,6 +522,22 @@ class RMClass (player):
     def useShield(self):
         self.innate_defense -= innate_defense_dict["shield"]
         self.perpetuated["shield"] = 0
+
+class courierClass (RMClass):
+    def act(self, action_obj):
+        charge_used = 0 # ig technically you can transport two of Mafia's kill targets. idk why you would. but this allows that. yay
+        for target in action_obj.targets:
+            if target.player_num in self.mafia_obj.mafia_kill_targets:
+                if self.perpetuated["kill-transport"]:
+                    charge_used = 1
+                    self.perpetuated["kill-transport"] = 0
+                else:
+                    sys.exit("Error, " + self.player_name + " tried to transport Mafia kill target when no charge was available.")
+
+        if charge_used:
+            self.perpetuated["kill-transport"] = 0
+
+        return 1
 
 class janitorClass (RMClass):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
@@ -713,7 +731,7 @@ player_class_map = {
             "Blackmailer" : RMClass,
             "Consigliere" : RMClass,
             "Consort" : RMClass,
-            "Courier" : RMClass,
+            "Courier" : courierClass,
             "Disguiser" : RMClass,
             "Janitor" : janitorClass,
             "Mafioso" : mafiosoClass,
