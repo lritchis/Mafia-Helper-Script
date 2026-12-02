@@ -251,7 +251,8 @@ class game:
             "checking" : self.resolveCheck,
             "binding" : self.queueResolution,
             "shooting" : self.queueResolution,
-            "killing" : self.queueResolution,
+            "general_killing" : self.queueResolution,
+            "mafioso_killing" : self.queueResolution,
             "cleaning" : self.resolveClean,
             "mauling" : self.queueResolution,
             "stabbing" : self.queueResolution,
@@ -629,6 +630,8 @@ class game:
                 for mafia_action in mafia_obj.members_dict[member].actions:
                     if mafia_action.action == "killing":
                         mafia_obj.mafia_kill_targets.add(mafia_action.targets[0])
+                        mafia_action.action = "mafioso_killing" # I don't like doing this here, feels weird, but Mafia HAS to arm so this SHOULD always work (trust)
+                        # I could do it in Mafioso's .act() f'n but then it stays as just "killing" until then while I change the general here, idk, it's weird
 
         for queued_action in mafia_obj.actions: # *** I probably wanna make all class action lists into dicts eventually
             if queued_action.action == "killing":
@@ -636,6 +639,7 @@ class game:
                 queued_action.player = armed_mafia
                 mafia_obj.mafia_kill_targets.add(queued_action.targets[0])
                 armed_mafia.kill_target = queued_action.targets[0]
+                queued_action.action = "general_killing"
                 break              
                  
         if killing == 0 and armed_mafia.actions:
@@ -840,11 +844,10 @@ class game:
 
     def resolveAttacks(self, resolve_obj):
         self.innate_defense_res_dict = {
-            innate_defense_dict["shield"] : self.stoppedByShield,
-            innate_defense_dict["night_immune"] : self.stoppedByImmunity,
-            innate_defense_dict["maul_immune"] : self.stoppedByImmunity,
-            innate_defense_dict["vest"] : self.stoppedByVest,
-            0 : self.successfulAttack
+            innate_defense_dict["shield"] : "Someone tried to attack you but they broke your shield instead!",
+            innate_defense_dict["night_immune"] : "Someone tried to attack you but you are immune!",
+            innate_defense_dict["maul_immune"] : "Someone tried to attack you but you are immune!",
+            innate_defense_dict["vest"] : "Someone tried to attack you but you were protected by your vest!"
         }
 
         # *** TO-DO here:
@@ -882,18 +885,18 @@ class game:
                         if "dousing" not in atks_dict[player_num].actions: # *** make this the else statement later. Need to add Arso 
                             # *** might do this further up idk
                             atk_state = atks_dict[player_num].determineState(from_start = 1, direct_only = 1)
-                            defenses_dict[player_num].determineState(from_start = 1, skip_bg = 0)
+                            defense_state = defenses_dict[player_num].determineState(from_start = 1, skip_bg = 0)
 
                             # I might re-write this as conditional on atk_state but idk that it matters either way
                             while (atks_dict[player_num].state < num_atk_states) and (defenses_dict[player_num].actions["protecting"]):
-                                defense_obj = defenses_dict[player_num].getAction()
-                                attack_obj = atks_dict[player_num].getAction()
+                                defense_obj = defenses_dict[player_num].getAction(defense_state)
+                                attack_obj = atks_dict[player_num].getAction(atk_state)
 
                                 atks_dict.setdefault(defense_obj.player.player_num, atkResObject(defense_obj.player.player_num))
                                 atks_dict[defense_obj.player.player_num].addAction(actionObject("sacrificing", defense_obj.player, [defense_obj.player]))
 
                                 atks_dict.setdefault(attack_obj.player.player_num, atkResObject(attack_obj.player.player_num))
-                                atks_dict[attack_obj.player.player_num].addAction(actionObject("sacrificing", defense_obj.player, [defense_obj.player]))
+                                atks_dict[attack_obj.player.player_num].addAction(actionObject("counterattacking", defense_obj.player, [attack_obj.player]))
 
                                 defense_obj.targets[0].notifications.append("You were protected by a Bodyguard!")
 
@@ -926,10 +929,11 @@ class game:
             if attacked_mafia_list: 
                 self.resolveRegularAtks(atks_dict, defenses_dict, attacked_mafia_list, mafia_subset=True)
                 # randomly choose attack from attacks at first priority
-                r.shuffle(self.mafia_obj.first_attacks_on_shield)
-                for member in self.mafia_obj.members_dict:
-                    if member != self.mafia_obj.first_attacks_on_shield[0].targets[0].player_name:
-                        self.mafia_obj.members_dict[member].useShield()
+                if self.mafia_obj.first_attacks_on_shield:
+                    r.shuffle(self.mafia_obj.first_attacks_on_shield)
+                    for member in self.mafia_obj.members_dict:
+                        if member != self.mafia_obj.first_attacks_on_shield[0].targets[0].player_name:
+                            self.mafia_obj.members_dict[member].useShield()
 
         self.resolveRegularAtks(atks_dict, defenses_dict, attacked_players_list)
 
@@ -955,13 +959,13 @@ class game:
 
             while (atks_dict[player_num].state < num_atk_states):
                 if defense_state: # using the state condition prevents issues like inapplicable BGs from being an issue
-                    defense_obj = defenses_dict[player_num].getAction()
-                    attack_obj = atks_dict[player_num].getAction()
+                    defense_obj = defenses_dict[player_num].getAction(defense_state)
+                    attack_obj = atks_dict[player_num].getAction(atk_state)
 
                     defense_state = self.resolveAtkDefense(attack_obj, atk_state, defenses_dict, defense_obj, defense_state, player_num)
 
                 else:
-                    attack_obj = atks_dict[player_num].getAction()
+                    attack_obj = atks_dict[player_num].getAction(atk_state)
                     attacked_player = self.players[player_num]
 
                     atk_stopped = (atk_flags[attack_obj.action] & attacked_player.innate_defense)
@@ -983,7 +987,7 @@ class game:
                     # Ultimately it probably was not worth it whatsoever, especially on the readability side of things. 
                     # Uh, oh well ig. It was fun or something (it wasn't, really. maybe I learned something? /cope)
                     if atk_stopped:
-                        self.atkStopped(attack_obj, attacked_player, atk_stopped)
+                        self.resolveInnateDefense(attack_obj, attacked_player, atk_stopped)
                     else:
                         self.successfulAttack(attack_obj, attacked_player)
 
@@ -996,25 +1000,19 @@ class game:
                     del atks_dict[player_num].actions[atk_state]
                     atk_state = atks_dict[player_num].determineState(from_start = 1) # *** surely from_start should be 0 here? test
 
-    def atkStopped(self, attack_obj, attacked_player, cause):
+    def resolveInnateDefense(self, attack_obj, attacked_player, cause):
         if action_dict[attack_obj.action]["is_visit"]:
             attack_obj.player.notifications.append("Your attack failed!")
+            # because failure notifications filter easily on "is_visit" and only Mafioso has something to manage when failing, 
+            # I don't think a map or class function makes sense here. But might add if it becomes more complex
+            # note "mauling" is a visit that wouldn't get a failure notification, but we've changed it to "mauling_visitor" by now (sneaky hehe)
+            if attack_obj.action == "mafioso_killing":
+                attack_obj.player.perpetuated["shot"] = 1 # restore Mafioso shot on failure
 
-        self.innate_defense_res_dict[cause](attacked_player)
-
-    def stoppedByVest(self, attacked_player):
-        attacked_player.notifications.append("Someone tried to attack you but you were protected by your vest!")
-
-    def stoppedByImmunity(self, attacked_player):
-        attacked_player.notifications.append("Someone tried to attack you but you were protected but you are immune!")
-
-    def stoppedByShield(self, attacked_player):
-        attacked_player.notifications.append("Someone tried to attack you but they broke your shield instead!")
-        attacked_player.useShield()
-
-    def stoppedByShield(self, attacked_player):
-        attacked_player.notifications.append("Someone tried to attack you but they broke your shield instead!")
-        attacked_player.useShield()
+        attacked_player.notifications.append(self.innate_defense_res_dict[cause])
+        # shield is the only innate defense that needs to be managed. If that changes maybe make a map for it
+        if cause & innate_defense_dict["shield"]: # *** do I use mafia_shield? check
+            attacked_player.useShield()
 
     def successfulAttack(self, attack_obj, attacked_player):
         # *** TO-DO: Technically need to make this optional
@@ -1373,8 +1371,14 @@ class atkResObject(resObject):
             self.state = 0
 
         while self.state < num_atk_states: 
-            if (atk_state_map[self.state] in self.actions) and ((not direct_only) | action_dict[atk_state_map[self.state]]["targeted"]):
-                atk_state = atk_state_map[self.state]
+            atk_state = atk_state_map[self.state]
+            if direct_only:
+                if atk_state == "general_killing": # BG targets general Mafia kills before Mafioso kills ig probably idk (used to do GF before Mafioso)
+                    atk_state = "mafioso_killing"
+                elif atk_state == "mafioso_killing":
+                    atk_state = "general_killing"
+
+            if (atk_state in self.actions) and ((not direct_only) | action_dict[atk_state]["is_visit"]):
                 r.shuffle(self.actions[atk_state])
                 return atk_state
             else:
@@ -1382,8 +1386,9 @@ class atkResObject(resObject):
 
         return None
 
-    def getAction(self):
-        atk_state = atk_state_map[self.state]
+    def getAction(self, atk_state = None): # I accept the input for the BG cases that change the state mapping. idk why I always pass it in anyways, idk whatever ig
+        if not atk_state: 
+            atk_state = atk_state_map[self.state]
         return self.actions[atk_state][0]
     
 class defenseResObject(resObject):
@@ -1407,8 +1412,9 @@ class defenseResObject(resObject):
 
         return None
 
-    def getAction(self):
-        defense_state = defense_state_map[self.state]
+    def getAction(self, defense_state = None):
+        if not defense_state:
+            defense_state = defense_state_map[self.state]
         return self.actions[defense_state][0]
 
 class bindResObject:
