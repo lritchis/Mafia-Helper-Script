@@ -173,7 +173,7 @@ action_dict = {
                      "max_targets" : 1,
                      "targeted" : 1
     },
-    "investigating_exact" : {"priority" : action_prio, # *** same as above. Verify functionality
+    "exact_investigating" : {"priority" : action_prio, # *** same as above. Verify functionality
                          "is_visit" : 1,
                          "max_targets" : 1,
                          "targeted" : 1,
@@ -200,11 +200,20 @@ action_dict = {
                          "targeted" : 0
     },
     "killing" : {"priority" : autoIncrementPrio(),
-                     "is_visit" : 1,
-                     "max_targets" : 1,
-                     "targeted" : 1
+                    "is_visit" : 1,
+                    "max_targets" : 1,
+                    "targeted" : 1
     }, 
-    # leaving 22 for Mafioso killing, set in ***
+    "mafioso_killing" : {"priority" : autoIncrementPrio(),
+                    "is_visit" : 1,
+                    "max_targets" : 1,
+                    "targeted" : 1
+    },  
+    "general_killing" : {"priority" : autoIncrementPrio(),
+                    "is_visit" : 1,
+                    "max_targets" : 1,
+                    "targeted" : 1
+    },   
     "cleaning" : {"priority" : autoIncrementPrio(),
                      "is_visit" : 1,
                      "max_targets" : 1,
@@ -281,7 +290,8 @@ death_message_dict = {
     "sacrificing" : "died protecting someone", # for use to set BG's message
     "counterattacking" : "killed by a Bodyguard", # *** verify
     "protecting" : "killed by a Bodyguard", # *** not sure this is right
-    "killing" : "killed by a member of the Mafia",
+    "general_killing" : "killed by a member of the Mafia",
+    "mafioso_killing" : "killed by a member of the Mafia",
     "shooting" : "shot by a member of the Town",
     "stabbing" : "stabbed by a Serial Killer",
     "mauling" : "mauled by the Werewolf",
@@ -292,33 +302,6 @@ death_message_dict = {
     "executing" : "executed by the Jailor"
 }
 
-# some inefficiency but means I don't have to have these listed in the correct order, just in case
-# *** do I need mauling_visitor here? I don't actually know
-atk_actions = ["killing", "alerting", "trapping_atk", "sacrificing", "counterattacking", "shooting",  "stabbing", "mauling", "mauling_visitor"] # *** This is not an actual fix, mauling_visitor needs fixed
-atk_priority = [action_dict[atk]["priority"] for atk in atk_actions]
-atk_actions = [atk for _, atk in sorted(zip(atk_priority, atk_actions))]
-atk_state_map = {}
-for priority_ind, atk in enumerate(atk_actions):
-    atk_state_map[priority_ind] = atk
-    atk_state_map[atk] = priority_ind # this feels really weird but seems the best way to do it? Both directions are used
-num_atk_states = len(atk_actions)
-
-# define attack characteristics flag: 0bABC
-# A is 1 if the attack is direct, 0 if indirect
-# B is 1 if it is stopped by Night Immunity or vest, 0 if not
-# C is 1 if is not stopped by an NE/NC/Mafia shield, 0 if it is (this one done counter-intuitively because of the negation on the condition)
-atk_flags = {
-    "killing" : 0b110,
-    "alerting" : 0b001,
-    "trapping_atk" : 0b001,
-    "sacrificing" : 0b001,
-    "counterattacking" : 0b001,
-    "shooting" : 0b111,
-    "stabbing" : 0b110,
-    "mauling" : 0b100,
-    "mauling_visitor" : 0b100
-}
-
 # define attack characteristics flag: 0bABCDE
 # A is 1 if is stopped by an Mafia shield
 # B is 1 if is stopped by an NE/NC shield
@@ -327,7 +310,8 @@ atk_flags = {
 # E is 1 if it is stopped by vest
 # order here only (currently) matters for vest relative to shield for Necro. Ordered with priority from D to A. 
 atk_flags = {
-    "killing" : 0b11101,
+    "general_killing" : 0b11101,
+    "mafioso_killing" : 0b11101,
     "alerting" : 0b00000,
     "trapping_atk" : 0b00000,
     "sacrificing" : 0b00000,
@@ -337,6 +321,19 @@ atk_flags = {
     "mauling" : 0b11010,
     "mauling_visitor" : 0b11010
 }
+
+# some inefficiency but means I don't have to have these listed in the correct order, just in case
+# *** do I need mauling_visitor here? I don't actually know
+atk_actions = [atk for atk in atk_flags]
+atk_priority = [action_dict[atk]["priority"] for atk in atk_actions]
+atk_actions = [atk for _, atk in sorted(zip(atk_priority, atk_actions))]
+atk_state_map = {}
+for priority_ind, atk in enumerate(atk_actions):
+    atk_state_map[priority_ind] = atk
+    atk_state_map[atk] = priority_ind # this feels really weird but seems the best way to do it? Both directions are used
+    # *** actually I think I may never use the word. might be able to remove this
+    # this being a dict mapping order means I should just use a list as well if I remove if going both ways
+num_atk_states = len(atk_actions)
 
 innate_defense_dict = {
     "mafia_shield" : 0b10000, # *** remove I think
