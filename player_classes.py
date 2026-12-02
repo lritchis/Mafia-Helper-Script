@@ -523,19 +523,26 @@ class RMClass (player):
         self.innate_defense -= innate_defense_dict["shield"]
         self.perpetuated["shield"] = 0
 
+#class consigClass (RMClass): # *** update in map!
+#    def act(self, action_obj):
+#        if action_obj.action == "investigating":
+#            action_obj.action = "exact_investigating"
+#        return 1
+
 class courierClass (RMClass):
     def act(self, action_obj):
-        charge_used = 0 # ig technically you can transport two of Mafia's kill targets. idk why you would. but this allows that. yay
-        for target in action_obj.targets:
-            if target.player_num in self.mafia_obj.mafia_kill_targets:
-                if self.perpetuated["kill-transport"]:
-                    charge_used = 1
-                    self.perpetuated["kill-transport"] = 0
-                else:
-                    sys.exit("Error, " + self.player_name + " tried to transport Mafia kill target when no charge was available.")
+        if action_obj.action == "transporting":
+            charge_used = 0 # ig technically you can transport two of Mafia's kill targets. idk why you would. but this allows that. yay
+            for target in action_obj.targets:
+                if target.player_num in self.mafia_obj.mafia_kill_targets:
+                    if self.perpetuated["kill-transport"]:
+                        charge_used = 1
+                        self.perpetuated["kill-transport"] = 0
+                    else:
+                        sys.exit("Error, " + self.player_name + " tried to transport Mafia kill target when no charge was available.")
 
-        if charge_used:
-            self.perpetuated["kill-transport"] = 0
+            if charge_used:
+                self.perpetuated["kill-transport"] = 0
 
         return 1
 
@@ -547,8 +554,9 @@ class janitorClass (RMClass):
             self.max_actions += 1
 
     def act(self, action_obj):
-        self.perpetuated["cleans"] -= 1
-        self.perpetuated["cleans_on"].add(action_obj.targets[0].player_num)
+        if action_obj.action == "cleaning":
+            self.perpetuated["cleans"] -= 1
+            self.perpetuated["cleans_on"].add(action_obj.targets[0].player_num)
 
 class mafiosoClass (RMClass):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
@@ -558,7 +566,8 @@ class mafiosoClass (RMClass):
             self.max_actions += 1
 
     def act(self, action_obj):
-        self.perpetuated["shot"] = 0 # *** needs to restore on failure
+        if action_obj.action == "mafioso_killing":
+            self.perpetuated["shot"] = 0
 
 class craigClass (RMClass): # I am contractually obligated to specify that Craig means Shapeshifter.
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
@@ -578,11 +587,12 @@ class craigClass (RMClass): # I am contractually obligated to specify that Craig
             self.max_actions += 1
 
     def act(self, action_obj):
-        # *** The one case where this gets tricky is if transporting and gets cancelled by Witch control
-        self.perpetuated["action"] = 0
+        if action_obj.action != "general_killing":
+            # *** The one case where this gets tricky is if transporting and gets cancelled by Witch control
+            self.perpetuated["action"] = 0
 
-        # *** Need to add further stipulation about not transporting the target of a Mafia kill
-        # because killing is lower on the priority list, I may check that as part of killing/arming? idk
+            # *** Need to add further stipulation about not transporting the target of a Mafia kill
+            # because killing is lower on the priority list, I may check that as part of killing/arming? idk
         return 1
     
 class nightImmuneClass (player):
