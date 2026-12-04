@@ -177,7 +177,7 @@ class player:
             for expected_elem, default_value in role_class_dict[self.role_name]["perpetuated"].items():
                 self.perpetuated[expected_elem] = default_value 
 
-    def readFromXML(self, text, text_type):
+    def readFromXML(self, text, text_type, recursive = 0):
     # region Function: player.readFromXML
     ##############################################################################################################################
     # Class: player
@@ -195,8 +195,8 @@ class player:
         iter = 0
         list_regex = r"\A\[.+\](,\s){0,1}"
         dict_regex = r"\A\{(.+:.+(,){0,1}(\s){0,1})+\}(,\s){0,1}"
-        dict_key_regex = r"\A([^:]+)\s{0,1}:\s{0,1}"
-        dict_value_regex = r"\A.+\s{0,1}:\s(.+),{0,1}"
+        dict_key_regex = r"\A([^:]+):\s{0,1}"
+        dict_value_regex = r"(.+)(?:,\s){0,1}"
         set_regex = r"\A\{.+\}(,\s){0,1}"
         int_regex = r"(\A-{0,1}[0-9]+)(,\s){0,1}"
         string_regex = r"\A\'{0,1}([A-Za-z0-9]+(\s){0,1})+(,\s){0,1}\'{0,1}"
@@ -218,63 +218,99 @@ class player:
             structure_regex = [r"\A\{", r"\}\Z"]
         else:
             sys.exit("Error in readFromXML, text_type provided is not valid: " + str(text_type))
-
+        
         if(re.match(structure_regex[0] + r".*" + structure_regex[1], text)): # check if text represents the provided type structure
-            text = re.sub(structure_regex[0],"",text) # remove starting and ending brackets from text (text is used to check if all entries are read)
-            text = re.sub(structure_regex[1],"",text) 
+            if text_type is dict:
+                text = re.sub(structure_regex[0],"",text)
+                while(True):
+                    if not re.match(r"\A(\}|(,\s))", text):
+                        print("text (start): " + text)
+                        key = re.search(dict_key_regex, text).group(1)
+                        
+                        text = re.sub(key + r":\s","", text,count=1)
+                        if (re.match(int_regex, key)):
+                            key = int (key)
+                        elif (re.match(string_regex, key)):
+                            key = re.search(string_regex, key).group(1)
 
-            # iterate while text still has characters
-            while(text): 
-                if text_type is dict:
-                    key = re.search(dict_key_regex, text).group(1)
-                    if (re.match(int_regex, key)):
-                        key = int (key)
-                    elif (re.match(string_regex, key)):
-                        key = re.match(string_regex, text).group(1)
-                    text = re.sub(dict_key_regex,"",text)
+                        if re.match(r"\A\{", text): # nested dict
+                            [value, text] = self.readFromXML(text, dict, recursive = 1)
+                        
+                        else:
+                            dict_value_regex = r"(\A[^\},]+)(?:(,\s){0,1})"
+                            value = re.search(dict_value_regex, text).group(1)
+                            text = re.sub(value + r"(,\s){0,1}", "", text, count=1)
+                            if (re.match(int_regex, value)):
+                                value = int (value)
+                            else:
+                                value = re.search(string_regex,value).group(1)
 
-                # check if text matches the pattern for a nested list, an int, or default to string
-                if (re.match(int_regex, text)):
-                    search_pattern = int_regex
-                    entry = int (re.search(search_pattern,text).group(1))
+                        output[key] = value
 
-                elif(re.match(string_regex, text)):
-                    search_pattern = string_regex
-                    entry = re.search(search_pattern,text).group(1)
+                    else:
+                        text = re.sub(r"\A\}{0,1}(,\s){0,1}","",text)
+                        break
+                        
+            else:
+                text = re.sub(structure_regex[0],"",text) # remove starting and ending brackets from text (text is used to check if all entries are read)
+                text = re.sub(structure_regex[1],"",text)
+                # iterate while text still has characters
+                while(text): 
+                    if text_type is dict:
+                        key = re.search(dict_key_regex, text).group(1)
+                        if (re.match(int_regex, key)):
+                            key = int (key)
+                        elif (re.match(string_regex, key)):
+                            key = re.match(string_regex, text).group(1)
 
-                elif (re.match(list_regex, text)):
-                    search_pattern = list_regex
-                    entry = self.readFromXML(re.search(list_regex, text).group(1), list) # recursive f'n call for nested lists
+                        text = re.sub(dict_key_regex,"",text)
 
-                elif (re.match(dict_regex, text)):
-                    search_pattern = dict_value_regex
-                    entry = self.readFromXML(re.search(dict_regex, text).group(1), dict) # recursive f'n call for nested dicts
+                    # check if text matches the pattern for a nested list, an int, or default to string
+                    if (re.match(int_regex, text)):
+                        search_pattern = int_regex
+                        entry = int (re.search(search_pattern,text).group(1))
 
-                elif (re.match(set_regex, text)):
-                    search_pattern = set_regex
-                    entry = self.readFromXML(re.search(set_regex, text).group(1), set) # recursive f'n call for nested sets
+                    elif(re.match(string_regex, text)):
+                        search_pattern = string_regex
+                        entry = re.search(search_pattern,text).group(1)
 
-                else:
-                    sys.exit("Error in readFromXML, data does not match any expected type: " + str(text))
+                    elif (re.match(list_regex, text)):
+                        search_pattern = list_regex
+                        entry = self.readFromXML(re.search(list_regex, text).group(1), list) # recursive f'n call for nested lists
 
-                if(text_type is list):
-                    output.append(entry)
-                elif text_type is dict:
-                    output[key] = entry
-                elif text_type is set:
-                    output.add(entry)
+                    elif (re.match(dict_regex, text)):
+                        search_pattern = dict_regex
+                        entry = self.readFromXML(re.search(dict_regex, text).group(1), dict) # recursive f'n call for nested dicts
 
-                text = re.sub(search_pattern,"",text) # removal of pattern from text to meet while loop condition
+                    elif (re.match(set_regex, text)):
+                        search_pattern = set_regex
+                        entry = self.readFromXML(re.search(set_regex, text).group(1), set) # recursive f'n call for nested sets
 
-                # track iterations and break on 100 as a safety measure against getting stuck in this loop
-                iter = iter + 1
-                if(iter >= 100):
-                    sys.exit("Error in readFromXML, can't exit while loop")
+                    else:
+                        sys.exit("Error in readFromXML, data does not match any expected type: " + str(text))
+
+                    if(text_type is list):
+                        output.append(entry)
+                    elif text_type is dict:
+                        output[key] = entry
+                    elif text_type is set:
+                        output.add(entry)
+
+                    text = re.sub(search_pattern,"",text) # removal of pattern from text to meet while loop condition
+
+                    # track iterations and break on 100 as a safety measure against getting stuck in this loop
+                    iter = iter + 1
+                    if(iter >= 100):
+                        sys.exit("Error in readFromXML, can't exit while loop")
 
         else:
             sys.exit("Text does not match type structure passed to readFromXML: " + text +  ", " + str(text_type)) # *** idk if this works lol
-        
-        return output
+
+        if recursive:
+            return [output, text]
+
+        else:
+            return output
 
     def addAction(self, action_keyword, max_targets = 0):
     # region Function: player.addAction
@@ -302,7 +338,7 @@ class alchClass (player): # *** class not tested
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if night_num == 0:
-            self.perpetuated["delivered_potions"].add(player_num) # start with self potion
+            self.perpetuated["delivered_potions"][player_num] = {"night_num" : night_num} # start with self potion
 
         if night_num <= 2:
             self.addAction("delivering to", 2)
@@ -311,25 +347,13 @@ class alchClass (player): # *** class not tested
         self.max_actions += 1
 
         if self.perpetuated["delivered_potions"]:
-            self.addAction("activating") # *** need to allow activation targets
+            self.addAction("activating", len(self.perpetuated["delivered_potions"]))
             self.max_actions += 1
 
         def act(self, action_obj):
-            match action_obj.action:
-                case "activating":
+            if action_obj.action == "delivering to":
                     for target in action_obj.targets:
-                        if target.player_num in self.perpetuated["delivered_potions"]:
-                            self.perpetuated["delivered_potions"].remove(target.player_num)
-                        else:
-                            sys.exit("Error in alchClass.act: Potion activation on " + target.player_name + " when they don't have a potion from " + self.player_name + ".")
-                case "delivering to":
-                    for target in action_obj.targets:
-                        if target is not self:
-                            if target.player_num not in self.perpetuated["delivered_potions"]:
-                                self.perpetuated["delivered_potions"].add(target.player_num)
-                            else:
-                                sys.exit("Error in alchClass.act: " + target.player_name + " already has a potion from " + self.player_name + ".")
-                        else:
+                        if target is self:
                             sys.exit("Error in alchClass.act: " + self.player_name + " attempting to give potion to self.")
 
 # Medium stuff
@@ -646,6 +670,7 @@ necro_actions_dict = {
 class necroClass (NENCShieldClass):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
+        # *** I think added perpetuated variables will not be read, need to fix
         self.action_to_role_map = {}
         self.max_actions += 2
         super().addAction("hexing")
@@ -664,6 +689,7 @@ class necroClass (NENCShieldClass):
             options_source = role_class_dict[dead_role]["actions"] # *** needs tested
         
         for opt in options_source:
+            # *** number of targets needs to be fixed for variable stuff
             super().addAction(opt)
             if opt in self.action_to_role_map:
                 self.action_to_role_map[opt].append(dead_role)
@@ -679,6 +705,9 @@ class necroClass (NENCShieldClass):
 
             match action_obj.action:
                 # *** add cleans
+                case "delivering":
+                    if not self.perpetuated["delivered_potions"]:
+                        self.perpetuated["delivered_potions"] = {}
                 case "disguising":
                     if not self.perpetuated["active_disguise"]:
                         self.perpetuated["active_disguise"] = [-1, -1]
