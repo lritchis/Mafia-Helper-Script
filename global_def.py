@@ -40,7 +40,8 @@ action_dict = {
                      "targeted" : 1
     },
     "activating" : {"priority" : autoIncrementPrio(), 
-                     "is_visit" : 0
+                     "is_visit" : 0,
+                     "targeted" : 1
     }, # this is listed alongside saves in the info doc, but it is treated as a transcendent action
     "igniting" : {"priority" : autoIncrementPrio(),
                      "is_visit" : 0,
@@ -352,6 +353,9 @@ for priority_ind, defense in enumerate(defense_actions):
     defense_state_map[priority_ind] = defense
     defense_state_map[defense] = priority_ind
 num_defense_states = len(defense_actions)
+# *** ok, I think there must be a better way to do this; namely, make saving/activating the same priority and the states 
+# go by priority, I think? Leaving for now but should fix this later
+defense_actions.append("activating") # being added so it maps to resolve_defending
 
 def startsWVowel(text):
     if(re.match(r'\A[AEIOUaeiou]',text)):
@@ -413,7 +417,7 @@ role_class_dict = {
 
     "Alchemist" : {"actions" : [],
                 "faction" : "Town",
-                "perpetuated" : {"delivered_potions" : set()}
+                "perpetuated" : {"delivered_potions" : {}}
     },
 
     "Bodyguard" : {"actions" : ["protecting"],
