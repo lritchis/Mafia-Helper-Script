@@ -233,6 +233,7 @@ class game:
     def evaluateActions(self): 
         action_eval_map = {
             "arming" : self.resolveArm,
+            "activating" : self.queueActivate,
             "igniting" : self.resolveIgnite,
             "reviving" : self.resolveRevive,
             "jailing" : self.resolveJail,
@@ -259,7 +260,7 @@ class game:
             "delivering to" : self.resolveDeliver,
             "protecting" : self.queueResolution,
             "saving" : self.queueResolution,
-            "self-saving" : self.queueResolution,
+            "self-saving" : self.queueSelfSave,
             "blessing" : self.queueBless,
             "vesting" : self.resolveVest,
             "resolve_attacking" : self.resolveAttacks,
@@ -322,20 +323,6 @@ class game:
                     action_eval_map.get(action_obj.action, self.nullResolution)(action_obj)
                         
             self.action_queue.pop(0)
-  
-    def resolveAtkDefense(self, attack_obj, atk_state, defenses_dict, defense_obj, defense_state, player_num):
-        # *** Update to distinguish between cases
-        self.players[player_num].notifications.append("Someone tried to attack you, but you were saved!")
-        self.players[defense_obj.player.player_num].notifications.append("Someone tried to attack [TARGET] but you saved them!")
-        self.players[attack_obj.player.player_num].notifications.append("Your attack failed!")
-
-        defenses_dict[player_num].actions[defense_state].pop(0)
-
-        if (not defenses_dict[player_num].actions[defense_state]): # exhausted actions in this atk state, list empty
-            del defenses_dict[player_num].actions[defense_state]
-            defense_state = defenses_dict[player_num].determineState(from_start = 1, skip_bg = 1)
-
-        return defense_state
 
     def processVisit(self, action_obj):
         # *** Trap and hallow still need to be integrated into f'n to process transports and cancels
@@ -823,7 +810,33 @@ class game:
         return 1
 
     def resolveDeliver(self, action_obj):
-        print("***Still needs implemented, dingus!")
+        num_targets = len(action_obj.targets)
+        for target_ind, target in enumerate(action_obj.targets):
+            if target.player_num not in action_obj.player.perpetuated["delivered_potions"]:
+                action_obj.player.perpetuated["delivered_potions"][target.player_num] = {"night" : self.night_num}
+                if num_targets == 2:
+                    action_obj.player.perpetuated["delivered_potions"][target.player_num]["target"] = "1st" if not target_ind else "2nd"
+                                                                                        
+            else:
+                sys.exit("Error in resolveDeliver: " + target.player_name + " already has a potion from " + action_obj.player.player_name + ".")
+        return 1
+
+    def queueActivate(self, action_obj):
+        action_obj.potion_status = {}
+        for target_ind, target_num in enumerate(action_obj.targets):
+            action_obj.targets[target_ind] = self.players[target_num]
+            if target_num in action_obj.player.perpetuated["delivered_potions"]:
+                action_obj.potion_status[target_num] = action_obj.player.perpetuated["delivered_potions"][target_num]
+                del action_obj.player.perpetuated["delivered_potions"][target_num]
+            else:
+                target_name = self.players[target_num].player_name
+                sys.exit("Error in queueActivate: activation attempted for " + target_name + " when they don't have a potion from " + action_obj.player.player_name + ".")
+            
+        self.queueResolution(action_obj)
+
+    def queueSelfSave(self, action_obj):
+        action_obj.targets = [action_obj.player]
+        self.queueResolution(action_obj)
         return 1
 
     def queueBless(self, action_obj):
@@ -843,6 +856,13 @@ class game:
         action_obj.player.innate_defense |= innate_defense_dict["vest"]
 
     def resolveAttacks(self, resolve_obj):
+        self.active_defense_res_dict = {
+            "saving" : self.resolveSave,
+            "activating" : self.resolveActivate,
+            "self-saving" : self.resolveSelfSave,
+            "blessing" : self.resolveBless
+        }
+
         self.innate_defense_res_dict = {
             innate_defense_dict["shield"] : "Someone tried to attack you but they broke your shield instead!",
             innate_defense_dict["night_immune"] : "Someone tried to attack you but you are immune!",
@@ -947,7 +967,6 @@ class game:
 
         return 1
 
-    # *** probably want to move elsewhere later
     def resolveRegularAtks(self, atks_dict, defenses_dict, attacked_players_list, mafia_subset = False):
         for player_num in attacked_players_list:
             atk_state = atks_dict[player_num].determineState(from_start = 1)
@@ -1000,6 +1019,20 @@ class game:
                     del atks_dict[player_num].actions[atk_state]
                     atk_state = atks_dict[player_num].determineState(from_start = 1) # *** surely from_start should be 0 here? test
 
+    def resolveAtkDefense(self, attack_obj, atk_state, defenses_dict, defense_obj, defense_state, player_num):
+        self.active_defense_res_dict[defense_obj.action](defense_obj, self.players[player_num])
+
+        if action_dict[attack_obj.action]["is_visit"]:
+            self.players[attack_obj.player.player_num].notifications.append("Your attack failed!")
+
+        defenses_dict[player_num].actions[defense_state].pop(0)
+
+        if (not defenses_dict[player_num].actions[defense_state]): # exhausted actions in this atk state, list empty
+            del defenses_dict[player_num].actions[defense_state]
+            defense_state = defenses_dict[player_num].determineState(from_start = 1, skip_bg = 1)
+
+        return defense_state
+
     def resolveInnateDefense(self, attack_obj, attacked_player, cause):
         if action_dict[attack_obj.action]["is_visit"]:
             attack_obj.player.notifications.append("Your attack failed!")
@@ -1013,6 +1046,46 @@ class game:
         # shield is the only innate defense that needs to be managed. If that changes maybe make a map for it
         if cause & innate_defense_dict["shield"]: # *** do I use mafia_shield? check
             attacked_player.useShield()
+
+    def resolveActivate(self, defense_obj, attacked_player):
+        night_delivered = defense_obj.potion_status[attacked_player.player_num]["night"]
+
+        if night_delivered == 0:
+            defense_obj.player.notifications.append("Someone tried to attack you but you saved yourself!")
+        else:
+            attacked_player.notifications.append("Someone tried to attack you but you were saved!")
+
+            if "target" in defense_obj.potion_status[attacked_player.player_num]:
+                target_order = defense_obj.potion_status[attacked_player.player_num]["target"]
+                defense_obj.player.notifications.append("Someone tried to attack your " + target_order + " N" + str(night_delivered) + " target but you saved them!")
+            else:
+                defense_obj.player.notifications.append("Someone tried to attack your N" + str(night_delivered) + " target but you saved them!")
+
+        return
+    
+    def resolveSave(self, defense_obj, attacked_player):
+        defense_obj.player.notifications.append("Someone tried to attack your target but you saved them!")
+
+        attacked_player.notifications.append("Someone tried to attack you but you were saved!")
+        return
+
+    def resolveSelfSave(self, defense_obj, attacked_player):
+        attacked_player.notifications.append("Someone tried to attack you but you saved yourself!")
+
+        attacked_player.perpetuated["self-save"] = 1 # restore self-save on success
+        return
+
+    def resolveBless(self, defense_obj, attacked_player):
+        role_string = defense_obj.targets[0].role_name
+        if startsWVowel(role_string):   
+            role_string = "an " + role_string
+        else:
+            role_string = "a " + role_string
+        
+        defense_obj.player.notifications.append("Someone tried to attack " + role_string + " but you saved them!")
+
+        attacked_player.notifications.append("Someone tried to attack you but you were saved!")
+        return
 
     def successfulAttack(self, attack_obj, attacked_player):
         # *** TO-DO: Technically need to make this optional
@@ -1395,6 +1468,19 @@ class defenseResObject(resObject):
     def __init__(self, player_num):
         super().__init__(player_num)
         self.state = -1 # set uninitialized state to -1
+
+    def addAction(self, action_to_add):
+        if action_to_add.action != "activating":
+            action_type = action_to_add.action
+        else:
+            action_type = "saving" # activating and saving take the same priority so should be combined
+            # *** arguably then I should change the way states work to not care about the particular action, though. hmm
+
+        if action_type in self.actions:
+            self.actions[action_type].append(action_to_add)
+        else:
+            self.actions[action_type] = [action_to_add]
+    
 
     def determineState(self, from_start = 0, skip_bg = 1):
         if (from_start) | (self.state == -1):
