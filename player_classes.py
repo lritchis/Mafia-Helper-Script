@@ -72,15 +72,9 @@ class player:
 
         # perpetuated class variables for evaluating night actions
         if(perpetuated_element):
-            self.perpetuated = {
-                "appearance" : perpetuated_element["appearance"],
-                "cleaned" :  perpetuated_element["cleaned"],
-                "doused_by" : perpetuated_element["doused_by"],
-                "living_status" : perpetuated_element["living_status"],
-                "potions" : perpetuated_element["potions"],
-                "gained_temp_immunities" : set()
-            }
+            self.perpetuated = perpetuated_element
             self.active_immunities = set(perpetuated_element["gained_temp_immunities"])
+            self.perpetuated["gained_temp_immunities"] = set()
             
         else:
             self.perpetuated = {
@@ -92,12 +86,12 @@ class player:
                 "gained_temp_immunities" : set()
             }
 
+            if("perpetuated" in role_class_dict[self.role_name]):
+                self.populatePerpetuated()
+
         if(self.perpetuated["potions"] > 0):
             self.addAction("drinking potion") #*** need to verify this is correct lol
             self.max_actions = 1
-
-        if("perpetuated" in role_class_dict[self.role_name]):
-            self.updatePerpetuated(perpetuated_element)
 
         # *** this is ugly, might want to fix
         #if self.faction >= faction_dict["non-Town"]:
@@ -153,163 +147,22 @@ class player:
         self.innate_defense -= value
 
     ## Player Class Helper Functions
-    def updatePerpetuated (self, perpetuated_element):
+    def populatePerpetuated (self):
     # region Function: player.updatePerpetuated()
     ##############################################################################################################################
     
     # Class: player
     # in:
-    #   ET.Element perpetuated_element: XML Tree Element corresponding to a player's "perpetuated" tag in XML status doc. Used to 
-    #   track role information across nights. If perpetuated_element is None, the player is being initialized. 
+    #   None
     # out:
     #   None
     # Description: 
     #   Use role_class_dict for the given role name to iterate through all expected items on the perpetuated list. 
-    #   Pull data from the perpetuated_element if it exists, otherwise set to default from role_class_dict. 
+    #   Set each to the default value  from role_class_dict. 
     ##############################################################################################################################
     # endregion
-        if(perpetuated_element):
-            for expected_elem, default_value in role_class_dict[self.role_name]["perpetuated"].items():
-                self.perpetuated[expected_elem] = perpetuated_element[expected_elem]
-            
-        else:
-            for expected_elem, default_value in role_class_dict[self.role_name]["perpetuated"].items():
-                self.perpetuated[expected_elem] = default_value 
-
-    def readFromXML(self, text, text_type, recursive = 0):
-    # region Function: player.readFromXML
-    ##############################################################################################################################
-    # Class: player
-    # in:
-    # str text: Text string to be parsed. 
-    # text_type: Expected type of the output. Determined using regex to classify the text input.
-    # out:
-    # Will output the text parsed and cast as the appropriate type.
-    # Description:
-    # Takes text input as it appears in the XML status file and parses it for use. 
-    # Can handle str, int, set, dict, and lists.
-    # Will recursively call itself to handle nested lists, sets, dicts. 
-    ##############################################################################################################################
-    # endregion
-        iter = 0
-        list_regex = r"\A\[.+\](,\s){0,1}"
-        dict_regex = r"\A\{(.+:.+(,){0,1}(\s){0,1})+\}(,\s){0,1}"
-        dict_key_regex = r"\A([^:]+):\s{0,1}"
-        dict_value_regex = r"(.+)(?:,\s){0,1}"
-        set_regex = r"\A\{.+\}(,\s){0,1}"
-        int_regex = r"(\A-{0,1}[0-9]+)(,\s){0,1}"
-        string_regex = r"\A\'{0,1}([A-Za-z0-9]+(\s){0,1})+(,\s){0,1}\'{0,1}"
-
-        if text_type is int:
-            return int (text)
-        elif text_type is str:
-            return re.match(string_regex, text).group(1) # *** might be better/more robust ways to do this
-        elif text_type is list:
-            output = [] 
-            structure_regex = [r"\A\[", r"\]\Z"]
-        elif text_type is set or text_type is dict:
-            if text_type is dict:
-                output = {}
-            else:
-                output = set()
-                if re.match(r"\Aset\(\)\Z",text): # empty sets looks like this ig
-                    return output
-            structure_regex = [r"\A\{", r"\}\Z"]
-        else:
-            sys.exit("Error in readFromXML, text_type provided is not valid: " + str(text_type))
-        
-        if(re.match(structure_regex[0] + r".*" + structure_regex[1], text)): # check if text represents the provided type structure
-            if text_type is dict:
-                text = re.sub(structure_regex[0],"",text)
-                while(True):
-                    if not re.match(r"\A(\}|(,\s))", text):
-                        print("text (start): " + text)
-                        key = re.search(dict_key_regex, text).group(1)
-                        
-                        text = re.sub(key + r":\s","", text,count=1)
-                        if (re.match(int_regex, key)):
-                            key = int (key)
-                        elif (re.match(string_regex, key)):
-                            key = re.search(string_regex, key).group(1)
-
-                        if re.match(r"\A\{", text): # nested dict
-                            [value, text] = self.readFromXML(text, dict, recursive = 1)
-                        
-                        else:
-                            dict_value_regex = r"(\A[^\},]+)(?:(,\s){0,1})"
-                            value = re.search(dict_value_regex, text).group(1)
-                            text = re.sub(value + r"(,\s){0,1}", "", text, count=1)
-                            if (re.match(int_regex, value)):
-                                value = int (value)
-                            else:
-                                value = re.search(string_regex,value).group(1)
-
-                        output[key] = value
-
-                    else:
-                        text = re.sub(r"\A\}{0,1}(,\s){0,1}","",text)
-                        break
-                        
-            else:
-                text = re.sub(structure_regex[0],"",text) # remove starting and ending brackets from text (text is used to check if all entries are read)
-                text = re.sub(structure_regex[1],"",text)
-                # iterate while text still has characters
-                while(text): 
-                    if text_type is dict:
-                        key = re.search(dict_key_regex, text).group(1)
-                        if (re.match(int_regex, key)):
-                            key = int (key)
-                        elif (re.match(string_regex, key)):
-                            key = re.match(string_regex, text).group(1)
-
-                        text = re.sub(dict_key_regex,"",text)
-
-                    # check if text matches the pattern for a nested list, an int, or default to string
-                    if (re.match(int_regex, text)):
-                        search_pattern = int_regex
-                        entry = int (re.search(search_pattern,text).group(1))
-
-                    elif(re.match(string_regex, text)):
-                        search_pattern = string_regex
-                        entry = re.search(search_pattern,text).group(1)
-
-                    elif (re.match(list_regex, text)):
-                        search_pattern = list_regex
-                        entry = self.readFromXML(re.search(list_regex, text).group(1), list) # recursive f'n call for nested lists
-
-                    elif (re.match(dict_regex, text)):
-                        search_pattern = dict_regex
-                        entry = self.readFromXML(re.search(dict_regex, text).group(1), dict) # recursive f'n call for nested dicts
-
-                    elif (re.match(set_regex, text)):
-                        search_pattern = set_regex
-                        entry = self.readFromXML(re.search(set_regex, text).group(1), set) # recursive f'n call for nested sets
-
-                    else:
-                        sys.exit("Error in readFromXML, data does not match any expected type: " + str(text))
-
-                    if(text_type is list):
-                        output.append(entry)
-                    elif text_type is dict:
-                        output[key] = entry
-                    elif text_type is set:
-                        output.add(entry)
-
-                    text = re.sub(search_pattern,"",text) # removal of pattern from text to meet while loop condition
-
-                    # track iterations and break on 100 as a safety measure against getting stuck in this loop
-                    iter = iter + 1
-                    if(iter >= 100):
-                        sys.exit("Error in readFromXML, can't exit while loop")
-
-        else:
-            sys.exit("Text does not match type structure passed to readFromXML: " + text +  ", " + str(text_type)) # *** idk if this works lol
-
-        if recursive:
-            return [output, text]
-
-        else:
-            return output
+        for expected_elem, default_value in role_class_dict[self.role_name]["perpetuated"].items():
+            self.perpetuated[expected_elem] = default_value 
 
     def addAction(self, action_keyword, max_targets = 0):
     # region Function: player.addAction
