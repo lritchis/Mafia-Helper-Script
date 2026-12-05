@@ -73,14 +73,14 @@ class player:
         # perpetuated class variables for evaluating night actions
         if(perpetuated_element):
             self.perpetuated = {
-                "appearance" : int(perpetuated_element.find("appearance").text),
-                "cleaned" :  int(perpetuated_element.find("cleaned").text),
-                "doused_by" : self.readFromXML(perpetuated_element.find("doused_by").text, list),
-                "living_status" : int(perpetuated_element.find("living_status").text),
-                "potions" : int(perpetuated_element.find("potions").text),
+                "appearance" : perpetuated_element["appearance"],
+                "cleaned" :  perpetuated_element["cleaned"],
+                "doused_by" : perpetuated_element["doused_by"],
+                "living_status" : perpetuated_element["living_status"],
+                "potions" : perpetuated_element["potions"],
                 "gained_temp_immunities" : set()
             }
-            self.active_immunities = self.readFromXML(perpetuated_element.find("gained_temp_immunities").text, set)
+            self.active_immunities = set(perpetuated_element["gained_temp_immunities"])
             
         else:
             self.perpetuated = {
@@ -170,8 +170,7 @@ class player:
     # endregion
         if(perpetuated_element):
             for expected_elem, default_value in role_class_dict[self.role_name]["perpetuated"].items():
-                expected_type = type(default_value)
-                self.perpetuated[expected_elem] = self.readFromXML(perpetuated_element.find(expected_elem).text, expected_type)
+                self.perpetuated[expected_elem] = perpetuated_element[expected_elem]
             
         else:
             for expected_elem, default_value in role_class_dict[self.role_name]["perpetuated"].items():
@@ -539,7 +538,7 @@ class RMClass (player):
             self.perpetuated["shield"] = 1
 
         elif night_num <= 2:
-            self.perpetuated["shield"] = perpetuated_element.find("shield").text
+            self.perpetuated["shield"] = perpetuated_element["shield"]
             if self.perpetuated["shield"]:
                 self.innate_defense |= innate_defense_dict["shield"]
 
