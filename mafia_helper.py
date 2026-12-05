@@ -502,7 +502,6 @@ class game:
     # *** should consider the order I want announcements to be made in
     def writeNotifications(self, notifications_file):
         notifications_file.write("Night " + str(self.night_num) + ":\n")
-        notifications_file.write("Public Notifications:\n")
         for dead_player_num in self.death_announcements:
             dead_player = self.getTargetPlayerAbs(dead_player_num)
             noti = dead_player.player_name + " died last night. "
@@ -812,9 +811,8 @@ class game:
         num_targets = len(action_obj.targets)
         for target_ind, target in enumerate(action_obj.targets):
             if str(target.player_num) not in action_obj.player.perpetuated["delivered_potions"]:
-                action_obj.player.perpetuated["delivered_potions"][target.player_num] = {"night" : self.night_num}
+                action_obj.player.perpetuated["delivered_potions"][str(target.player_num)] = {"night" : self.night_num}
                 if num_targets == 2:
-                    print(target.player_num)
                     action_obj.player.perpetuated["delivered_potions"][str(target.player_num)]["target"] = "1st" if not target_ind else "2nd"
                                                                                         
             else:
