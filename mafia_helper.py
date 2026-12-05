@@ -1,6 +1,7 @@
 import re
 import sys
 from pathlib import Path
+import json
 import xml.etree.ElementTree as ET
 import bisect
 import random as r
@@ -10,11 +11,13 @@ from global_def import *
 # *** all the support code for reading/writing that is done in the other files should be placed as a f'n in this file instead
 class game:
     def __init__(self, data_file, action_file = None, vote_target = None):
+        self.json_data = {"role_slots" : {},
+                          "players" : {}}
         if action_file is None: # init case (no action file)
              self.parseInitFile(data_file)
         
         else: # night evaluation case
-            self.parseGameTree(data_file,vote_target)
+            self.parseStatusFile(data_file,vote_target)
             self.parseActionFile(action_file)
             # *** evaluate actions f'n
             self.evaluateActions()
@@ -25,7 +28,7 @@ class game:
         self.filename = re.sub(r"\.txt","",Path(init_file).name)
         self.filename = re.sub(r"\s","_",self.filename,)
         self.players = []
-        self.categories = []
+        self.categories = {}
         player_num = 0
         while (True):
             current_line = file.readline() ## read next line in setup file
@@ -64,17 +67,19 @@ class game:
                 player_obj = player_class_map.get(role_name, player)(player_name, player_num, role_name)
                 self.players.append(player_obj)
                 player_num = player_num + 1
-                self.categories.append(roleSlot(slot_name, role_name))
+                self.categories[slot_name] = role_name
             # if text input does not contain a valid role category, exit with error
             else:
                 sys.exit("Error, no valid role category detected in: " + current_line) 
     
-    def parseGameTree(self, status_file,vote_target = None):
-        gameTree = ET.parse(status_file)
-        gameRoot = gameTree.getroot()
-        self.filename = gameRoot.tag
-        
-        self.categories = []
+    def parseStatusFile(self, status_file,vote_target = None):
+        with open(status_file, "r") as status_file:
+            data = json.load(status_file)
+
+        self.filename = data["filename"]
+
+        self.categories = {}
+
         self.players = []
         self.notify_for_deaths = set() # set to hold Amnesiacs and Necromancers that learn information for every death
         # will add 1 for every Townie found. Compared to a logical condition for finding the last Townie this is easier and should be just as efficient
@@ -88,36 +93,32 @@ class game:
 
         self.num_living = 0
 
-        self.night_num = int(gameRoot.find('Night').text) + 1
+        self.night_num = data["night"] + 1
         # *** Add parsing for dead players that can act (Medium seance, Jester haunt)
 
-        for player_num, category in enumerate(gameRoot[1:]):
-            slot_name = category.tag
-            # idk should I validate the category slot? should i even validate the role? idc i'm lazy
-                
-            role_name = category.find('Role').text
+
+        for role_slot in data["role_slots"]:
+            self.categories[role_slot] = data["role_slots"][role_slot]
+
             # Validate role
-            role_search = re.search(roles_regex, role_name)
+            role_search = re.search(roles_regex, self.categories[role_slot])
             if not role_search:
-                sys.exit("Error, invalid role found: " + role_name)
-            player_name = category.find('Player').text
-            perpetuated_element = category.find('Perpetuated')
+                sys.exit("Error, invalid role found: " + self.categories[role_slot])
+
+        for player_name in data["players"]:
+            role_name = data["players"][player_name]["role"]
+            perpetuated = data["players"][player_name]["perpetuated"]
+            player_num = data["players"][player_name]["player_num"]
+             # *** check if default is running? I think it is
+            player_obj = player_class_map.get(role_name, player)(player_name, player_num, role_name, self.night_num, perpetuated)
+            self.players_dict[player_name] = player_obj
 
             # *** What was this meant to be used for?
             if (role_class_dict[role_name]["faction"] == "Town"):
                 self.num_town += 1
-            
-            player_obj = player_class_map.get(role_name, player)(player_name, player_num, role_name, self.night_num, perpetuated_element)
-            # *** check if default is running? I think it is
-            #if role_name in player_class_map:
-            #    player_obj = player_class_map[role_name](player_name, player_num, role_name, self.night_num, perpetuated_element)
-            #else:
-            #    player_obj = player(player_name, player_num, role_name, self.night_num, perpetuated_element)
-
-            self.players_dict[player_obj.player_name] = player_obj
 
             if(player_obj.perpetuated["living_status"] == 1):
-                self.players_regex = self.players_regex + r"|" + player_obj.player_name
+                self.players_regex = self.players_regex + r"|" + player_name
 
                 if player_obj.faction == faction_dict["Mafia"]:
                     mafia_dict[player_obj.player_name] = player_obj
@@ -131,7 +132,7 @@ class game:
                 self.notify_for_deaths.add(player_obj)
 
             self.players.append(player_obj)
-            self.categories.append(roleSlot(slot_name, role_name))
+            
         if vote_target:
             vote_target = self.targetText2PlayerNum(vote_target)
             for notified_player in self.notify_for_deaths: 
@@ -500,7 +501,7 @@ class game:
 
     # *** should consider the order I want announcements to be made in
     def writeNotifications(self, notifications_file):
-        notifications_file.write(str(self.night_num) + " Results\n")
+        notifications_file.write("Night " + str(self.night_num) + ":\n")
         notifications_file.write("Public Notifications:\n")
         for dead_player_num in self.death_announcements:
             dead_player = self.getTargetPlayerAbs(dead_player_num)
@@ -733,7 +734,7 @@ class game:
     def resolveTrap(self, action_obj):
         for target in action_obj.targets:
             target.trappers_targeting.append(action_obj.player)
-        print("***Needs implemented")
+        print("***Trapping/rigging neeeds fully implemented")
         return 1
 
     def resolveDouse (self, action_obj):
@@ -794,12 +795,10 @@ class game:
         return 1
 
     def resolveCheck(self, action_obj):
-        result = ""
-        for category in self.categories:
-            if category.slot_name == action_obj.targets[0]:
-                result = category.role_name
-        if (result):
+        if action_obj.targets[0] in self.categories:
+            result = self.categories[action_obj.targets[0]]
             action_obj.player.notifications.append(action_obj.targets[0] + " is " + result + "!")
+
         else:
             sys.exit(action_obj.targets[0] + " not found in role list for player: " + action_obj.player.player_name)
 
