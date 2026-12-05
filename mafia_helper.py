@@ -811,10 +811,11 @@ class game:
     def resolveDeliver(self, action_obj):
         num_targets = len(action_obj.targets)
         for target_ind, target in enumerate(action_obj.targets):
-            if target.player_num not in action_obj.player.perpetuated["delivered_potions"]:
+            if str(target.player_num) not in action_obj.player.perpetuated["delivered_potions"]:
                 action_obj.player.perpetuated["delivered_potions"][target.player_num] = {"night" : self.night_num}
                 if num_targets == 2:
-                    action_obj.player.perpetuated["delivered_potions"][target.player_num]["target"] = "1st" if not target_ind else "2nd"
+                    print(target.player_num)
+                    action_obj.player.perpetuated["delivered_potions"][str(target.player_num)]["target"] = "1st" if not target_ind else "2nd"
                                                                                         
             else:
                 sys.exit("Error in resolveDeliver: " + target.player_name + " already has a potion from " + action_obj.player.player_name + ".")
@@ -824,9 +825,9 @@ class game:
         action_obj.potion_status = {}
         for target_ind, target_num in enumerate(action_obj.targets):
             action_obj.targets[target_ind] = self.players[target_num]
-            if target_num in action_obj.player.perpetuated["delivered_potions"]:
-                action_obj.potion_status[target_num] = action_obj.player.perpetuated["delivered_potions"][target_num]
-                del action_obj.player.perpetuated["delivered_potions"][target_num]
+            if str(target_num) in action_obj.player.perpetuated["delivered_potions"]:
+                action_obj.potion_status[target_num] = action_obj.player.perpetuated["delivered_potions"][str(target_num)]
+                del action_obj.player.perpetuated["delivered_potions"][str(target_num)]
             else:
                 target_name = self.players[target_num].player_name
                 sys.exit("Error in queueActivate: activation attempted for " + target_name + " when they don't have a potion from " + action_obj.player.player_name + ".")

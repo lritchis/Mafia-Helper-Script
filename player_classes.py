@@ -333,11 +333,11 @@ class player:
         else:
             self.max_targets.append(max_targets) # variable max_targets can be input to addAction
 
-class alchClass (player): # *** class not tested
+class alchClass (player):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if night_num == 0:
-            self.perpetuated["delivered_potions"][player_num] = {"night_num" : night_num} # start with self potion
+            self.perpetuated["delivered_potions"][str(player_num)] = {"night_num" : night_num} # start with self potion
 
         if night_num <= 2:
             self.addAction("delivering to", 2)
