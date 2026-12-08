@@ -9,6 +9,7 @@ __all__ = ["category_regex", "roles_regex", "action_dict", "death_message_dict",
            "res_name_map"]
 
 # if you're curious how much I hate myself, the answer is yes
+# *** this is stupid inefficient. I should probably think of a way to fix
 category_regex = r'\A[A-Z]*\d*\b' #r'(\AJAL\b|\ATI\d*\b|\ATK\d*\b|\ATP\d*\b|\ATS\d*\b|\ART\d*\b|\AGF\b|\ARM\d*\b|\ANK\d*\b|\ANC\d*\b|\ANE\d*\b|\ARN\d*\b|\ARNT\d*\b|\bANY\d*\b)'
 jailor_regex = r"\AJailor\b"
 TI_regex = r"\AInvestigator\b|\ALookout\b|\AScientist\b|\ATracker\b"
@@ -33,6 +34,7 @@ def autoIncrementPrio():
 action_dict = {
     "arming" : {"priority" : autoIncrementPrio(),
                      "is_visit" : 0,
+                     "max_targets" : 1,
                      "targeted" : 1
     },
     "seancing" : {"priority" : autoIncrementPrio(),
@@ -179,6 +181,11 @@ action_dict = {
                          "max_targets" : 1,
                          "targeted" : 1,
                          "hallow_cancels" : 1
+    },
+    "category_investigating" : {"priority" : autoIncrementPrio(),
+                         "is_visit" : 1,
+                         "max_targets" : 1,
+                         "targeted" : 1
     },
     "checking" : {"priority" : autoIncrementPrio(),
                      "is_visit" : 0,
@@ -453,14 +460,14 @@ role_class_dict = {
                 "faction" : "Town"
     },
 
-    "Medic" : {"actions" : ["saving"],
+    "Medic" : {"actions" : [],
                 "faction" : "Town",
                 "perpetuated" : {"lim_action" : 1, "self-save" : 1, "bullets" : 1, "loaded": 0}
     },
 
-    "Trapper" : {"actions" : ["trapping"],
+    "Trapper" : {"actions" : [],
                 "faction" : "Town",
-                "perpetuated" : {"num_traps" : 2, "traps_landed" : set()}
+                "perpetuated" : {"num_traps" : 2, "traps_landed" : set(), "kill" : 0}
     },
 
     "Veteran" : {"actions" : [],
