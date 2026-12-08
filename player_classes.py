@@ -40,35 +40,31 @@ class player:
 # endregion 
         self.player_name = player_name
 
-        # non-perpetuated class variables for evaluating night actions
+        ## non-perpetuated class variables for evaluating night actions
         self.actions = []
-        #self.attackers = []
         self.blackmailed = 0
         self.blocked = 0 
         self.controlled = 0
         self.hallowed = 0 # *** name is weird, idc about that so much, but this may not need to be set unless it actually
         self.immunities = []
-        self.jailed = 0
-        self.night_immunity = 0
+        #self.jailed = 0
         self.player_num = player_num # *** I might want to use player_num instead of passing players/names in a lot of places
-        #self.protectors = []
         self.role_name = role_name
-        #self.transported = []
         self.trappers_targeting = []
         self.visitors = []
         self.wiretapped = 0
         self.notifications = []
 
-        self.innate_defense = 0b00000
-
-        # role-dependent variables
+        ## role-dependent variables
         self.faction = faction_dict[role_class_dict[role_name]["faction"]]
-        self.night_immune = role_class_dict[role_name].get("night_immune", 0)
-        self.action_keywords = [] 
-        self.max_actions = 0
-        self.max_targets = []
-
-        #self.appearance = self # used to assess disguises
+        self.innate_defense = 0b00000
+        if role_class_dict[role_name].get("night_immune", 0):
+            self.innate_defense |= (innate_defense_dict["night_immune"])
+        self.action_keywords_dict = {}
+        self.action_slots = [[1]] 
+        # the inner list is my bootleg way of making this basically a pointer. The inner list can be saved as a memory location pointed to
+        # by self.action_keywords_dict[keyword]["act_slots"], which lets multiple keywords pull from the same slot
+        self.all_actions_regex = None
 
         # perpetuated class variables for evaluating night actions
         if(perpetuated_element):
@@ -92,13 +88,6 @@ class player:
         if(self.perpetuated["potions"] > 0):
             self.addAction("drinking potion") #*** need to verify this is correct lol
             self.max_actions = 1
-
-        # *** this is ugly, might want to fix
-        #if self.faction >= faction_dict["non-Town"]:
-        #    if perpetuated_element:
-        #        self.perpetuated["trapped_by"] = self.readListFromXML(perpetuated_element.find("trapped_by").text)
-        #    else:
-        #        self.perpetuated["trapped_by"] = []
 
         if("immunities" in role_class_dict[self.role_name]):
             for immunity in role_class_dict[self.role_name]["immunities"]:
@@ -135,8 +124,58 @@ class player:
                     self.max_actions += 1
             case _:
                 for static_action in role_class_dict[self.role_name]["actions"]:
-                    self.addAction(static_action)
-                    self.max_actions += 1
+                    self.addAction(static_action, act_slots=[self.action_slots[0]])
+
+    def addAction(self, keyword, act_slots = None, max_targets = None):
+    # region Function: player.addAction
+    ##############################################################################################################################
+    # Class: player
+    # in:
+    # str keyword: Action keyword to be added to action_keywords_dict
+    # list list [default None] act_slots: list containing the locations in self.action_slots that determine 
+    #                                if the player can take a connected action again. 
+    #                                Ex. player.action_slots = [[1], [2], [1]], pass [player.action_slots[0], player.action_slots[1]]
+    #                                for act_slots and the player will be able to take the given action once due to map to slot at [0], 
+    #                                but can take some other action mapped to player.action_slots[1] still.
+    #                                If not provided, automatically maps to player.action_slots[0], which is the role's general action.
+    # int [default None] max_targets: Maximum number of targets available to be selected for this action. If not provided, will default 
+    #                                to the role's maximum targets as defined in action_dict, and if not defined there defaults to 0.
+    #
+    # out:
+    # None
+    # Description:
+    # Creates entry in player.action_keywords_dict for a provided action keyword.
+    # Dict structure will be: {keyword : {'max_targets' : max_targets, 'act_slots' : act_slots}}
+    ##############################################################################################################################
+    # endregion
+        if keyword not in self.action_keywords_dict:
+            if max_targets is None:
+                if "max_targets" in action_dict[keyword]:
+                    max_targets = action_dict[keyword]["max_targets"]
+                else:
+                    max_targets = 0
+            self.action_keywords_dict[keyword] = {"max_targets" : max_targets}
+        else:
+            sys.exit("Internal Error: " + self.role_name + " class calling addAction twice for same keyword: " + keyword)
+
+        if act_slots:
+            self.action_keywords_dict[keyword]["act_slots"] = act_slots
+
+        else:
+            self.action_keywords_dict[keyword]["act_slots"] = [self.action_slots[0]]
+
+    def playerQueueAction(self, keyword):
+
+        for act_slot in self.action_keywords_dict[keyword]["act_slots"]:
+            if act_slot[0]:
+                act_slot[0] -= 1
+            else:
+                sys.exit("Error, attempted overqueueing of actions for " + self.player_name)
+
+    def setActionRegex(self):
+        self.all_actions_regex = r"not acting"
+        for keyword in self.action_keywords_dict:
+            self.all_actions_regex = self.all_actions_regex + r"|" + keyword
 
     # *** If I do need variable inputs for the act function, I can define number of input arguments in roles_dict maybe?
     def act(self, action_obj):
@@ -164,28 +203,6 @@ class player:
         for expected_elem, default_value in role_class_dict[self.role_name]["perpetuated"].items():
             self.perpetuated[expected_elem] = default_value 
 
-    def addAction(self, action_keyword, max_targets = 0):
-    # region Function: player.addAction
-    ##############################################################################################################################
-    # Class: player
-    # in:
-    # str action_keyword: Action keyword to be added to list of potential actions for the player.
-    # int max_targets: Maximum number of targets available to be selected for this action.
-    #
-    # out:
-    # None
-    # Description:
-    # Adds the provided action keyword to action_keywords list attribute. 
-    # Either pulls the appropriate number of maximum targets from action_dict, if available, or 
-    # uses the provided max_targets value if not and appends to max_targets list attribute.
-    ##############################################################################################################################
-    # endregion
-        self.action_keywords.append(action_keyword)
-        if("max_targets" in action_dict[action_keyword]):
-            self.max_targets.append(action_dict[action_keyword]["max_targets"])
-        else:
-            self.max_targets.append(max_targets) # variable max_targets can be input to addAction
-
 class alchClass (player):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
@@ -193,20 +210,19 @@ class alchClass (player):
             self.perpetuated["delivered_potions"][str(player_num)] = {"night_num" : night_num} # start with self potion
 
         if night_num <= 2:
-            self.addAction("delivering to", 2)
+            self.addAction("delivering to", max_targets=2)
         else:
-            self.addAction("delivering to", 1)
-        self.max_actions += 1
+            self.addAction("delivering to", max_targets=1)
 
         if self.perpetuated["delivered_potions"]:
-            self.addAction("activating", len(self.perpetuated["delivered_potions"]))
-            self.max_actions += 1
+            self.action_slots.append([1])
+            self.addAction("activating", act_slots = self.action_slots[-1], max_targets=len(self.perpetuated["delivered_potions"]))
 
-        def act(self, action_obj):
-            if action_obj.action == "delivering to":
-                    for target in action_obj.targets:
-                        if target is self:
-                            sys.exit("Error in alchClass.act: " + self.player_name + " attempting to give potion to self.")
+    def act(self, action_obj):
+        if action_obj.action == "delivering to":
+                for target in action_obj.targets:
+                    if target is self:
+                        sys.exit("Error in alchClass.act(): " + self.player_name + " attempting to give potion to self.")
 
 # Medium stuff
 # *** this actually needs to be wrapped up in the blocking/controlling resolution, but it's fine for now
@@ -221,8 +237,6 @@ class bodyguardClass (player):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if(self.perpetuated["vest"]):
             self.addAction("vesting")
-
-        self.max_actions += 1
 
     def act(self, action_obj):
         match action_obj.action:
@@ -266,19 +280,16 @@ class docClass (player):
                 else:
                     sys.exit("Error in docClass.act: " + self.player_name + " self-saving without using self-save action.") # *** needs tested
             case "self-saving":
-                self.perpetuated["self-save"] = 0 # *** need to restore on success
+                self.perpetuated["self-save"] = 0
 
 class medicClass (player): 
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
 
-        added_action = 0
-
         if not ((night_num - 1) % 2):
             self.perpetuated["lim_action"] = 1
 
         if self.perpetuated["lim_action"]:
-            added_action = 1
             self.addAction("saving")
 
             if self.perpetuated["self-save"]:
@@ -287,11 +298,8 @@ class medicClass (player):
             if self.perpetuated["loaded"]:
                 self.addAction("shooting")
 
-        if self.perpetuated["bullets"]:
+        if self.perpetuated["bullets"]: # and not self.perpetuated["loaded"]: # Medic only has one bullet so extra and condition not necessary                     
             self.addAction("loading")
-            added_action = 1
-
-        self.max_actions += added_action
 
     def act(self, action_obj):
         match action_obj.action:
@@ -310,6 +318,14 @@ class medicClass (player):
                 return 0
 
         return 1
+
+class trapperClass (player): 
+    def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
+        super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
+        if self.perpetuated["kill"]:
+            self.addAction("trapping",  max_targets=1)
+        else:
+            self.addAction("trapping", max_targets=2)
     
 class veteranClass (player): 
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
@@ -319,7 +335,6 @@ class veteranClass (player):
                 self.addAction("alerting")
             if self.perpetuated["vest"]:
                 self.addAction("vesting")
-            self.max_actions += 1
 
     def act(self, action_obj):
         match action_obj.action:
@@ -360,6 +375,8 @@ class mafiaFactionClass:
         self.members_dict = living_mafia_dict
         for member in self.members_dict:
             self.members_dict[member].mafia_obj = self
+
+        self.player_name = "Mafia" # can get used in error messages
  
         if night_num != 0 and night_num <= 2:
             self.first_attacks_on_shield = []
@@ -370,17 +387,49 @@ class mafiaFactionClass:
         self.actions = []
         self.mafia_kill_targets = set()
         
-        self.action_keywords = ["arming", "killing"]
-        self.max_targets = [1, 1]
-        self.max_actions = 2
+        self.action_keywords_dict = {}
+        self.action_slots = []
+        self.addAction("arming")
+        self.addAction("killing")
+        self.all_actions_regex = None
 
         if wiretaps_available:
-            self.action_keywords.append("wiretapping")
-            self.max_targets.append(len(self.members_dict))
-            self.max_actions += 1
+            self.addAction("wiretapping", max_targets=len(self.members_dict))
 
     def act(self, action_obj):
         return 1
+
+    def addAction(self, keyword, max_targets = 1): # pass slot_sets = [0] for general action
+        # have left the normal addAction functionality commented out for if it's needed at some point, idk
+        if keyword not in self.action_keywords_dict:
+            #if max_targets is None:
+            #    if "max_targets" in action_dict[keyword]:
+            #        max_targets = action_dict[keyword]["max_targets"]
+            #    else:
+            #        max_targets = 0
+            self.action_keywords_dict[keyword] = {"max_targets" : max_targets}
+        else:
+            sys.exit("Internal Error: mafiaFactionClass calling addAction twice for same keyword: " + keyword)
+
+        #if act_slots:
+        #    self.action_keywords_dict[keyword]["act_slots"] = [slot for slot in act_slots]
+        #else:
+        # This is different than the usual since we know all Mafia general actions have their own action slot
+        self.action_slots.append([1])
+        self.action_keywords_dict[keyword]["act_slots"] = [self.action_slots[-1]]
+
+
+    def playerQueueAction(self, keyword):
+        for act_slot in self.action_keywords_dict[keyword]["act_slots"]:
+            if act_slot[0]:
+                act_slot[0] -= 1
+            else:
+                sys.exit("Error, attempted overqueueing of actions for mafiaFactionClass.")
+
+    def setActionRegex(self):
+        self.all_actions_regex = r"not acting"
+        for keyword in self.action_keywords_dict:
+            self.all_actions_regex = self.all_actions_regex + r"|" + keyword
 
 # *** need to make night immune class, need to make vest class? idk
 class RMClass (player):
@@ -399,11 +448,11 @@ class RMClass (player):
         self.innate_defense -= innate_defense_dict["shield"]
         self.perpetuated["shield"] = 0
 
-#class consigClass (RMClass): # *** update in map!
-#    def act(self, action_obj):
-#        if action_obj.action == "investigating":
-#            action_obj.action = "exact_investigating"
-#        return 1
+class consigClass (RMClass):
+    def act(self, action_obj):
+        if action_obj.action == "investigating":
+            action_obj.action = "exact_investigating"
+        return 1
 
 class courierClass (RMClass):
     def act(self, action_obj):
@@ -427,7 +476,6 @@ class janitorClass (RMClass):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if (self.perpetuated["cleans"] > 0):
             self.addAction("cleaning")
-            self.max_actions += 1
 
     def act(self, action_obj):
         if action_obj.action == "cleaning":
@@ -439,7 +487,6 @@ class mafiosoClass (RMClass):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if(self.perpetuated["shot"]):
             self.addAction("killing")
-            self.max_actions += 1
 
     def act(self, action_obj):
         if action_obj.action == "mafioso_killing":
@@ -460,7 +507,7 @@ class craigClass (RMClass): # I am contractually obligated to specify that Craig
             self.addAction("investigating")
             self.addAction("stalking")
             self.addAction("transporting")
-            self.max_actions += 1
+            ###self.max_actions += 1
 
     def act(self, action_obj):
         if action_obj.action != "general_killing":
@@ -471,20 +518,19 @@ class craigClass (RMClass): # I am contractually obligated to specify that Craig
             # because killing is lower on the priority list, I may check that as part of killing/arming? idk
         return 1
     
-class nightImmuneClass (player):
-    def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
-        super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
+#class nightImmuneClass (player):
+#    def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
+#        super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
 
-        self.innate_defense |= (innate_defense_dict["night_immune"])
+#        self.innate_defense |= (innate_defense_dict["night_immune"])
 
-class werewolfClass (nightImmuneClass): 
+class werewolfClass (player): 
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if night_num == 1 or night_num == 3:
-            self.addAction("stalking",1)
+            self.addAction("stalking")
         else:
-            self.addAction("mauling",1)
-        self.max_actions += 1
+            self.addAction("mauling")
 
         self.innate_defense |=  innate_defense_dict["maul_immune"]
 
@@ -500,6 +546,7 @@ class NENCShieldClass (player):
         self.perpetuated["shield"] = 0
 
 necro_actions_dict = {
+    "Investigator" : ["category_investigating"],
     "Medium" : ["disguising"],
     "Retributionist" : ["disguising"],
     "Bodyguard" : ["protecting", "vesting"],
@@ -507,9 +554,9 @@ necro_actions_dict = {
     "Trapper" :  ["alerting"],
     "Veteran"  : ["alerting"],
     "Vigilante"  : ["alerting"],
-    "Mafioso"  : ["investigating"],
-    "Ritualist" : ["investigating"],
-    "Shapeshifter" : ["investigating"],
+    "Mafioso"  : ["investigating", "exact_investigating"],
+    "Ritualist" : ["investigating", "exact_investigating"],
+    "Shapeshifter" : ["investigating", "exact_investigating"],
     "Necromancer"  : ["investigating"],
     "Serial Killer ": ["cleaning"],
     "Werewolf" : ["stalking"],
@@ -522,16 +569,22 @@ necro_actions_dict = {
 class necroClass (NENCShieldClass):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
-        # *** I think added perpetuated variables will not be read, need to fix
         self.action_to_role_map = {}
-        self.max_actions += 2
-        super().addAction("hexing")
+        self.base_actions_only = 0
+
+        self.action_slots[0] = [2]
+        self.action_slots.append([1])
+        super().addAction("hexing", [self.action_slots[0], self.action_slots[-1]])
+        
         if self.perpetuated["dead_roles"]:
             for dead_role in self.perpetuated["dead_roles"]:
-                self.addAction(dead_role)
-                
+                self.addAction(dead_role)   
+
         else:
-            super().addAction("investigating") # *** find way to make exact
+            self.action_slots.append([1])
+            super().addAction("exact_investigating", [self.action_slots[0], self.action_slots[-1]])
+            super().addAction("investigating", [self.action_slots[0], self.action_slots[-1]])
+            self.base_actions_only = 1
 
     def addAction(self, dead_role):
         if dead_role in necro_actions_dict:
@@ -544,28 +597,50 @@ class necroClass (NENCShieldClass):
             # *** number of targets needs to be fixed for variable stuff
             super().addAction(opt)
             if opt in self.action_to_role_map:
-                self.action_to_role_map[opt].append(dead_role)
+                self.action_to_role_map[opt].add(dead_role)
             else:
-                self.action_to_role_map[opt] = [dead_role]
+                self.action_to_role_map[opt] = {dead_role}
 
-    def act(self, action_obj): # *** need a way to distinguish between investigates
-        if (self.perpetuated["dead_roles"]) and (action_obj.action != "hexing"):
-            role_used = self.action_to_role_map[action_obj.action][0]
+    def act(self, action_obj):
+        if self.base_actions_only:
+            if action_obj.action == "investigating":
+                action_obj.action = "exact_investigating"
+
+        elif action_obj.action in self.action_to_role_map:
+            if action_obj.action == "investigating" and "exact_investigating" in self.action_to_role_map: # automatically "upgrade" to exact investigating if it's available when ambiguous "investigating" is used
+                action_obj.action = "exact_investigating"
+
+            role_used = next(iter(self.action_to_role_map[action_obj.action]))
+
             self.perpetuated["dead_roles"][role_used] -= 1
             if not self.perpetuated["dead_roles"][role_used]:
                 self.perpetuated["dead_roles"].pop(role_used, None)
 
-            match action_obj.action:
-                # *** add cleans
-                case "delivering":
-                    if not self.perpetuated["delivered_potions"]:
-                        self.perpetuated["delivered_potions"] = {}
-                case "disguising":
-                    if not self.perpetuated["active_disguise"]:
-                        self.perpetuated["active_disguise"] = [-1, -1]
-                case "dousing":
-                    if not self.perpetuated["douses"]:
-                        self.perpetuated["douses"] = []
+                if role_used in necro_actions_dict:
+                    options_source = necro_actions_dict[role_used]
+                else:
+                    options_source = role_class_dict[role_used]["actions"]
+
+                for opt in options_source:
+                    self.action_to_role_map[opt].remove(role_used)
+                    if not self.action_to_role_map[opt]:
+                        del self.action_to_role_map[opt]
+
+                match action_obj.action:
+                    # *** add cleans
+                    # *** maybe pull off defaults idk
+                    case "delivering":
+                        if not self.perpetuated["delivered_potions"]:
+                            self.perpetuated["delivered_potions"] = {}
+                    case "disguising":
+                        if not self.perpetuated["active_disguise"]:
+                            self.perpetuated["active_disguise"] = [-1, -1]
+                    case "dousing":
+                        if not self.perpetuated["douses"]:
+                            self.perpetuated["douses"] = []
+
+        elif action_obj.action != "hexing":
+            sys.exit("Error, " + action_obj.action + " attempted by Necromancer " + self.player_name + " when unavailable.")   
 
     def getDeathInfo(self, player, is_vote = 0):
         if startsWVowel(player.role_name):
@@ -575,7 +650,10 @@ class necroClass (NENCShieldClass):
         result = player.player_name + " was " + result + " " + player.role_name + "! "
         #result += "You may now " # *** I'm lazy rn, might implement later
         self.notifications.append(result)
-        self.perpetuated["dead_roles"][player.role_name] = self.perpetuated["dead_roles"].get(player.role_name, 0) + 1
+        if player.role_name in self.perpetuated["dead_roles"]:
+            self.perpetuated["dead_roles"][player.role_name] += 1
+        else:
+            self.perpetuated["dead_roles"][player.role_name] = 1
         
         if is_vote:
             self.addAction(player.role_name)
@@ -605,22 +683,17 @@ class doomClass (player):
 
     # *** is act f'n necessary?
 
-#innate_defense_dict = {
-#    "vesting" : "Someone tried to attack you but you were protected by your vest!",
-#    "immunity" : "Someone tried to attack you but you were protected but you are immune!",
-#    "shield" : "Someone tried to attack you but they broke your shield instead!"
-#}
-
 player_class_map = {
             "Alchemist" : alchClass,             
             "Bodyguard" : bodyguardClass,
             "Cleric" : clericClass,
             "Doctor" : docClass,
-            "Vigilante" : vigiClass,
             "Medic" : medicClass,
+            "Trapper" : trapperClass,
             "Veteran" : veteranClass,
+            "Vigilante" : vigiClass,
             "Blackmailer" : RMClass,
-            "Consigliere" : RMClass,
+            "Consigliere" : consigClass,
             "Consort" : RMClass,
             "Courier" : courierClass,
             "Disguiser" : RMClass,
