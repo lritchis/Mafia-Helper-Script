@@ -164,7 +164,7 @@ class game:
                         player_num = self.players_dict[player_name].player_num
                         self.queueActions(self.players[player_num], action_text)
                     elif player_name == "Mafia":
-                        self.queueActions(self.mafia_obj, action_text)
+                        self.queueActions(self.mafia_obj, action_text) ### TEST *** need to update with test stuff!!!
                 else:
                     print("Warning, cannot evaluate action due to incorrect format. Ignoring line: " + current_line)
             #print(player_name)
@@ -172,64 +172,54 @@ class game:
     def queueActions(self, player, action_text): # this function parses action_text for actions that are possible given the input player,
     # creates an actionObject for each, and then adds that actionObject to game.action_queue
         action_text = re.sub(r"\n","",action_text) # remove any newline characters from action_text
-        attempted_actions = 0
-        if(len(player.action_keywords) > 0):
-            all_actions_regex = player.action_keywords[0]
 
-            if(len(player.action_keywords) > 1):
-                for action_option in player.action_keywords[1:]:
-                    all_actions_regex = all_actions_regex + r"|" + action_option
-            # *** this is very finnicky and could likely be cleaned up considerably
-            while(action_text != ""):
-                found = 0
-                for option_num in range(len(player.action_keywords)): 
-                    current_action_regex = r"\A\s("+player.action_keywords[option_num]+r")(\s|$)?"
-                    action_found = re.search(current_action_regex,action_text)
-                    if(action_found): # \s needed so we are finding standalone keywords 
-                        action_text = re.sub(action_found.group(), "", action_text) # remove found action from text
-                        current_action = action_found.group(1) #re.sub(r"\A\s|\s\Z","",action_found.group(1))
-                        attempted_actions = attempted_actions + 1
-                        found = 1 # *** can probably remove a variable here. too lazy rn
-                        
-                        if attempted_actions > player.max_actions:
-                            sys.exit("Error, too many actions attempted for " + player.player_name)
+        if player.all_actions_regex is None:
+            player.setActionRegex()
 
-                        if(re.search(r"\s(" + all_actions_regex + r")\s",action_text)): # there is at least one more action
-                            targetting_text = re.sub(r",\s(" + all_actions_regex + r").+", "", action_text) # remove the next action and everything after
-                            action_text = re.sub(r"\A" + targetting_text + ",","",action_text)
-                        else:
-                            targetting_text = action_text
-                            action_text = re.sub(r"\A" + targetting_text,"",action_text) # remove targetting_text from action_text
-                        
-                        # determine targets
-                        targets = []
-                        # *** taking multiple actions does not work, need to fix
-                        num_commas = len(re.findall(",",targetting_text))
-                        if(targetting_text):
-                            if (num_commas > 0): # 3 or more targets
-                                for target_num in range(num_commas + 1): # *** This needs to be improved, names are very limited rn
-                                    targets.append(re.search(r"\A[a-zA-Z0-9]+(\s[A-Z])?",targetting_text).group())
-                                    if(target_num <= num_commas):
-                                        targetting_text = re.sub(r"\A[a-zA-Z0-9]+(\s[A-Z])?,\s","",targetting_text)
-                            elif (re.search(r"\sand\s", targetting_text)): # two targets
-                                targets.append(re.search(r"\A[a-zA-Z0-9]+(\s[A-Z])?",targetting_text).group())
-                                targetting_text = re.sub(r"\A[a-zA-Z0-9]+(\s[A-Z])?\sand\s","",targetting_text)
-                                targets.append(re.search(r"\A[a-zA-Z0-9]+(\s[A-Z])?",targetting_text).group())
-                            else: # single target
-                                targets.append(targetting_text)
-                            if(len(targets) > player.max_targets[option_num]):
-                                sys.exit("Too many targets selected for " + player.player_name + " (" + current_action + "), maximum of " + str(player.max_targets[option_num]) + " target(s).")
-                        player.actions.append(actionObject(current_action, player, targets))
-                        self.action_queue.append(player.actions[-1]) # queue action
-                        # ***I don't know if it's logically possible to find an action that doesn't have a queue IF the action regex and action priority
-                        # dicts are up to date, but I should probably add error checking anyways
-                        break # break from for loop if action has been found at start of string
-                if found == 0: # error case for looping through entire set of action options and not finding one in the text
-                    sys.exit("No valid option found in: " + action_text)
+        while(action_text != ""):
+            action_found = re.search(r"\A\s(" + player.all_actions_regex + r")(\s|$)?",action_text)
+            if action_found:
+                action_text = re.sub(action_found.group(), "", action_text,count=1) # remove found action from text
+                current_action = action_found.group(1)
+                if re.match("not acting", current_action):
+                    break
+                player.playerQueueAction(current_action)
 
-        elif action_text:
+                max_targets = player.action_keywords_dict[current_action]["max_targets"]
+
+                if(re.search(r"\s(" + player.all_actions_regex + r")\s{0,1}",action_text)): # there is at least one more action
+                    # *** NOTE this does not work for actions attempted that aren't in the keywords, if it is alongside 
+                    # a valid action. Not pressing but should be fixed. 
+                    # I think can be fixed by creating a player list regex? idk
+                    targetting_text = re.sub(r",\s(" + player.all_actions_regex + r").+", "", action_text) # remove the next action and everything after
+                    action_text = re.sub(r"\A" + targetting_text + ",","",action_text)
+                else:
+                    targetting_text = action_text
+                    action_text = re.sub(r"\A" + targetting_text,"",action_text) # remove targetting_text from action_text
+
+                # determine targets
+                targets = []
+                # *** taking multiple actions does not work, need to fix
+                num_commas = len(re.findall(",",targetting_text))
+                if(targetting_text): # *** might want to make this max_targets. should test
+                    if (num_commas > 0): # 3 or more targets
+                        for target_num in range(num_commas + 1): # *** This needs to be improved, names are very limited rn
+                            targets.append(re.search(r"\A[a-zA-Z0-9]+(\s[A-Z])?",targetting_text).group())
+                            if(target_num <= num_commas):
+                                targetting_text = re.sub(r"\A[a-zA-Z0-9]+(\s[A-Z])?,\s","",targetting_text)
+                    elif (re.search(r"\sand\s", targetting_text)): # two targets
+                        targets.append(re.search(r"\A[a-zA-Z0-9]+(\s[A-Z])?",targetting_text).group())
+                        targetting_text = re.sub(r"\A[a-zA-Z0-9]+(\s[A-Z])?\sand\s","",targetting_text)
+                        targets.append(re.search(r"\A[a-zA-Z0-9]+(\s[A-Z])?",targetting_text).group())
+                    else: # single target
+                        targets.append(targetting_text)
+                    if(len(targets) > max_targets):
+                        sys.exit("Too many targets selected for " + player.player_name + " (" + current_action + "), maximum of " + str(max_targets) + " target(s).")
+                player.actions.append(actionObject(current_action, player, targets))
+                self.action_queue.append(player.actions[-1]) # queue action
+
+            else:
                 sys.exit("No valid option found in: " + action_text)
-            #print("This player apparently has no action options? " +player.role.role + " " + player.player_name) # *** might make this an error idk
 
     def evaluateActions(self): 
         action_eval_map = {
@@ -250,6 +240,8 @@ class game:
             "dousing" : self.resolveDouse,
             "blackmailing" : self.resolveBlackmail,
             "investigating" : self.resolveInvestigate,
+            "category_investigating" : self.resolveInvestigate,
+            "exact_investigating" : self.resolveInvestigate,
             "checking" : self.resolveCheck,
             "binding" : self.queueResolution,
             "shooting" : self.queueResolution,
@@ -613,7 +605,7 @@ class game:
             if mafia_obj.members_dict[member].player_num == action_obj.targets[0]:
                 armed_mafia = mafia_obj.members_dict[member]
 
-            if "killing" in mafia_obj.members_dict[member].action_keywords: # *** actually maybe can't simplify if I'm doing this, lol
+            if "killing" in mafia_obj.members_dict[member].action_keywords_dict: # *** actually maybe can't simplify if I'm doing this, lol
                 for mafia_action in mafia_obj.members_dict[member].actions:
                     if mafia_action.action == "killing":
                         mafia_obj.mafia_kill_targets.add(mafia_action.targets[0])
@@ -772,13 +764,7 @@ class game:
         return 1
 
     def resolveInvestigate(self, action_obj):
-        if action_obj.player.role_name == "Investigator":
-            if(action_obj.targets[0].perpetuated["doused_by"]):
-                result = investigator_categories_dict["Arsonist"]
-            else:
-                result = investigator_categories_dict[self.getPlayerAppearance(action_obj.targets[0],"role")]
-
-        else: #(action_obj.player.role_name == "Consigliere") | (action_obj.player.role_name == "Necromancer"):
+        if action_obj.action == "exact_investigating":
             if(action_obj.targets[0].perpetuated["doused_by"]):
                 result = "Arsonist"
             else:
@@ -788,6 +774,12 @@ class game:
                 result = "an " + result
             else:
                 result = "a " + result
+
+        else:
+            if(action_obj.targets[0].perpetuated["doused_by"]):
+                result = investigator_categories_dict["Arsonist"]
+            else:
+                result = investigator_categories_dict[self.getPlayerAppearance(action_obj.targets[0],"role")]
 
         action_obj.player.notifications.append("Your target is " + result + "!")
 
