@@ -490,11 +490,12 @@ class game:
 
     def killPlayer(self, player_num, death_source):
         if death_source.action in death_message_dict:
-            self.players[player_num].perpetuated["living_status"] = 0
+            dying_player = self.players[player_num]
+            dying_player.perpetuated["living_status"] = 0
             if death_source.action == "sacrificing":
-                self.players[player_num].notifications.append("You " + death_message_dict[death_source.action] + "!")
+                dying_player.notifications.append("You " + death_message_dict[death_source.action] + "!")
             else:
-                self.players[player_num].notifications.append("You were " + death_message_dict[death_source.action] + "!")
+                dying_player.notifications.append("You were " + death_message_dict[death_source.action] + "!")
 
             if(player_num not in self.death_announcements):
                 self.death_announcements[player_num] = [death_source.action]
@@ -504,8 +505,15 @@ class game:
             for notified_player in self.notify_for_deaths: # *** we could integrate kills into action queue and queue this notification for Amnes/Necros, idk. should consider
                 notified_player.getDeathInfo(self.players[player_num])
 
-            if self.players[player_num].faction == faction_dict["Town"]:
-                self.town_death = 1
+            if "cleaned_by" in dying_player.perpetuated:
+                dying_player.notifications.append("You were cleaned!")
+                for cleaner_num in dying_player.perpetuated["cleaned_by"]:
+                    clean_str = getRoleDescriptor(dying_player.role_name)
+                    clean_str = dying_player.player_name + " was " + clean_str + "!"
+                    self.players[cleaner_num].notifications.append(clean_str)
+
+            if dying_player.faction == faction_dict["Town"]:
+                self.town_death = 1 # used to track activation of Necro hex
 
         else:
             sys.exit("Death source not recognized: " + death_source.action)
@@ -521,24 +529,22 @@ class game:
                     noti += "He/She " + death_message_dict[death_source] + ". "
                 else:
                     noti += "He/She was " + death_message_dict[death_source] + ". "
-                
             
             # *** can modify this text to include "the" for unique roles. If I'm not lazy
             noti += "He/She was "
-            if(dead_player.perpetuated["cleaned"]):
+            if(dead_player.perpetuated["cleaned_by"]):
                 noti += "cleaned."
+
+                del dead_player.perpetuated["cleaned_by"] # done here so we can still tell they were cleaned. 
+                # *** means I'll have to remember to do this in the day version too.
             else:
+                self.players[dead_player_num].notifications.append("Will?") # this is not writing out to the file, but prevents having repeat "Will?" messages
+
                 appearance = self.getPlayerAppearance(dead_player,"role")
                 # *** needs to be updated to use "the" for unique roles
-                if(startsWVowel(appearance)):
-                    noti += "an "
-                else:
-                    noti += "a "
-                noti += appearance + "."
+                noti += getRoleDescriptor(appearance) + "."
 
             notifications_file.write(noti + "\n")
-
-            self.players[dead_player_num].notifications.append("Will?") # this is not writing out to the file, but prevents having repeat "Will?" messages
 
         for announcement in self.narrator_announcements:
             notifications_file.write(announcement + "\n")
@@ -709,11 +715,7 @@ class game:
         else:
             # *** more to be done here with actually re-directing target, looking for if target is controlling, and paradox stuff ofc
             action_obj.targets[0].notifications.append("You were controlled!")
-            result = action_obj.targets[0].role_name                
-            if startsWVowel(result):
-                result = "an " + result
-            else:
-                result = "a " + result
+            result = getRoleDescriptor(action_obj.targets[0].role_name)               
 
             action_obj.player.notifications.append("Your target is " + result + "!")
 
@@ -789,10 +791,7 @@ class game:
             else:
                 result = self.getPlayerAppearance(action_obj.targets[0],"role")
             
-            if startsWVowel(result):
-                result = "an " + result
-            else:
-                result = "a " + result
+            result = getRoleDescriptor(result)
 
         else:
             if(action_obj.targets[0].perpetuated["doused_by"]):
@@ -815,7 +814,11 @@ class game:
         return 1
 
     def resolveClean(self, action_obj):
-        action_obj.targets[0].perpetuated["cleaned"] = 1
+        if "cleaned_by" in action_obj.targets[0].perpetuated:
+            action_obj.targets[0].perpetuated["cleaned_by"].add(action_obj.player.player_num)
+        else:
+            action_obj.targets[0].perpetuated["cleaned_by"] = {action_obj.player.player_num}
+
         return 1
 
     def resolveDeliver(self, action_obj):
@@ -1079,11 +1082,7 @@ class game:
         return
 
     def resolveBless(self, defense_obj, attacked_player):
-        role_string = defense_obj.targets[0].role_name
-        if startsWVowel(role_string):   
-            role_string = "an " + role_string
-        else:
-            role_string = "a " + role_string
+        role_string = getRoleDescriptor(defense_obj.targets[0].role_name)
         
         defense_obj.player.notifications.append("Someone tried to attack " + role_string + " but you saved them!")
 
