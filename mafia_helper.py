@@ -88,10 +88,10 @@ class game:
         mafia_dict = {}
         self.mafia_obj = None
         
-        self.num_town = 0 
+        self.num_town = 0
         self.living_medium = 0
-
         self.num_living = 0
+        self.town_death = 0 
 
         self.night_num = data["night"] + 1
         # *** Add parsing for dead players that can act (Medium seance, Jester haunt)
@@ -177,7 +177,7 @@ class game:
             player.setActionRegex()
 
         while(action_text != ""):
-            action_found = re.search(r"\A\s(" + player.all_actions_regex + r")(\s|$)?",action_text)
+            action_found = re.search(r"\A\s{0,1}(" + player.all_actions_regex + r")(\s|$)?",action_text) #***
             if action_found:
                 action_text = re.sub(action_found.group(), "", action_text,count=1) # remove found action from text
                 current_action = action_found.group(1)
@@ -230,11 +230,11 @@ class game:
             "jailing" : self.resolveJail,
             "alerting" : self.setActionAttribute,
             "transporting" : self.findResolutionObj,
-            "resolve_transporting" : self.resolveTransports,
+            "resolve_transporting" : self.queueResolution,
             "hallowing" : self.resolveHallow,
             "controlling" : self.resolveControl,
             "blocking" : self.resolveBlock,
-            "disguising" : self.findResolutionObj,
+            "disguising" : self.queueResolution,
             "resolve_disguising" : self.resolveDisguises,
             "trapping" : self.resolveTrap,
             "dousing" : self.resolveDouse,
@@ -257,12 +257,28 @@ class game:
             "blessing" : self.queueBless,
             "vesting" : self.resolveVest,
             "resolve_attacking" : self.resolveAttacks,
+            "hexing" : self.queueResolution,
+            "resolve_hexing" : self.resolveHexes,
             "resolve_binding" : self.resolveBinds,
             "watching" : self.queueResolution,
             "tracking" : self.queueResolution,
             "stalking" : self.queueResolution,
             "resolve_observing" : self.resolveObserve,
             "wiretapping" : self.resolveWiretap
+        }
+
+        self.active_defense_res_dict = {
+                    "saving" : self.resolveSave,
+                    "activating" : self.resolveActivate,
+                    "self-saving" : self.resolveSelfSave,
+                    "blessing" : self.resolveBless
+                }
+        
+        self.innate_defense_res_dict = { # I could put this in global_def.py but since active_defense_res_dict needs to be here, it's fine
+            innate_defense_dict["shield"] : "Someone tried to attack you but they broke your shield instead!",
+            innate_defense_dict["night_immune"] : "Someone tried to attack you but you are immune!",
+            innate_defense_dict["maul_immune"] : "Someone tried to attack you but you are immune!",
+            innate_defense_dict["vest"] : "Someone tried to attack you but you were protected by your vest!"
         } 
 
         #self.public_announcements = []
@@ -487,6 +503,9 @@ class game:
 
             for notified_player in self.notify_for_deaths: # *** we could integrate kills into action queue and queue this notification for Amnes/Necros, idk. should consider
                 notified_player.getDeathInfo(self.players[player_num])
+
+            if self.players[player_num].faction == faction_dict["Town"]:
+                self.town_death = 1
 
         else:
             sys.exit("Death source not recognized: " + death_source.action)
@@ -831,14 +850,19 @@ class game:
 
     def queueBless(self, action_obj):
         blessed_role = action_obj.targets[0]
-        action_obj.targets = []
 
-        for player in self.players: # *** might be ways to optimize this, putting off for now
-            if player.role_name == blessed_role:
-                action_obj.targets.append(player)
+        if re.match(r"\A"+roles_regex+r"\Z", blessed_role): # *** can eventually do something more efficient I think
+            action_obj.targets = []
+            
+            for player in self.players: # *** might be ways to optimize this, putting off for now
+                if player.role_name == blessed_role:
+                    action_obj.targets.append(player)
 
-        if action_obj.targets:
-            self.queueResolution(action_obj)
+            if action_obj.targets:
+                self.queueResolution(action_obj)
+
+        else:
+            sys.exit("Error in game.queueBless() for " + action_obj.player.player_name + " : given role (" + blessed_role + ") is not valid.")
 
         return 1
 
@@ -846,20 +870,6 @@ class game:
         action_obj.player.innate_defense |= innate_defense_dict["vest"]
 
     def resolveAttacks(self, resolve_obj):
-        self.active_defense_res_dict = {
-            "saving" : self.resolveSave,
-            "activating" : self.resolveActivate,
-            "self-saving" : self.resolveSelfSave,
-            "blessing" : self.resolveBless
-        }
-
-        self.innate_defense_res_dict = {
-            innate_defense_dict["shield"] : "Someone tried to attack you but they broke your shield instead!",
-            innate_defense_dict["night_immune"] : "Someone tried to attack you but you are immune!",
-            innate_defense_dict["maul_immune"] : "Someone tried to attack you but you are immune!",
-            innate_defense_dict["vest"] : "Someone tried to attack you but you were protected by your vest!"
-        }
-
         # *** TO-DO here:
         #       -add indeterminancy info
         #       -add BG/Arso interaction
@@ -886,6 +896,7 @@ class game:
                     target_num = action_obj.targets[0].player_num
                     defenses_dict.setdefault(target_num, defenseResObject(target_num))
                     defenses_dict[target_num].addAction(action_obj)
+            self.resolution_dict["resolve_defending"] = defenses_dict # need this later for hexing
 
         attacked_players_list = [player_num for player_num in atks_dict]
         for player_num in attacked_players_list:
@@ -904,6 +915,8 @@ class game:
 
                                 atks_dict.setdefault(defense_obj.player.player_num, atkResObject(defense_obj.player.player_num))
                                 atks_dict[defense_obj.player.player_num].addAction(actionObject("sacrificing", defense_obj.player, [defense_obj.player]))
+                                 # don't think Julian does this, but adding as a catch-all so I don't need to implement logic for a special alert when protecting and saved
+                                defense_obj.player.notifications.append("You protected your target from an attack!")
 
                                 atks_dict.setdefault(attack_obj.player.player_num, atkResObject(attack_obj.player.player_num))
                                 atks_dict[attack_obj.player.player_num].addAction(actionObject("counterattacking", defense_obj.player, [attack_obj.player]))
@@ -971,7 +984,7 @@ class game:
                     defense_obj = defenses_dict[player_num].getAction(defense_state)
                     attack_obj = atks_dict[player_num].getAction(atk_state)
 
-                    defense_state = self.resolveAtkDefense(attack_obj, atk_state, defenses_dict, defense_obj, defense_state, player_num)
+                    defense_state = self.resolveAtkDefense(attack_obj, defenses_dict, defense_obj, defense_state, player_num)
 
                 else:
                     attack_obj = atks_dict[player_num].getAction(atk_state)
@@ -1009,7 +1022,7 @@ class game:
                     del atks_dict[player_num].actions[atk_state]
                     atk_state = atks_dict[player_num].determineState(from_start = 1) # *** surely from_start should be 0 here? test
 
-    def resolveAtkDefense(self, attack_obj, atk_state, defenses_dict, defense_obj, defense_state, player_num):
+    def resolveAtkDefense(self, attack_obj, defenses_dict, defense_obj, defense_state, player_num):
         self.active_defense_res_dict[defense_obj.action](defense_obj, self.players[player_num])
 
         if action_dict[attack_obj.action]["is_visit"]:
@@ -1055,7 +1068,7 @@ class game:
     
     def resolveSave(self, defense_obj, attacked_player):
         defense_obj.player.notifications.append("Someone tried to attack your target but you saved them!")
-
+        
         attacked_player.notifications.append("Someone tried to attack you but you were saved!")
         return
 
@@ -1092,6 +1105,81 @@ class game:
                 self.players[rev_player_num].perpetuated["living_status"] = 1
                 self.narrator_announcements.append(self.players[rev_player_num].player_name + " WAS REVIVED BY THE RETRIBUTIONIST!")
 
+    def resolveHexes(self, action_obj):
+        if not self.town_death:
+            if "resolve_defending" in self.resolution_dict:
+                if type(next(iter(self.resolution_dict["resolve_defending"]))) is str: # game.resolveAttacks wasn't ever run, so we need to re-format the data
+                    defenses_dict = {}
+                    for action_type in self.resolution_dict["resolve_defending"]:
+                        for action_obj in self.resolution_dict["resolve_defending"][action_type]:
+                            target_num = action_obj.targets[0].player_num
+                            defenses_dict.setdefault(target_num, defenseResObject(target_num))
+                            defenses_dict[target_num].addAction(action_obj)
+                else:
+                    defenses_dict = self.resolution_dict["resolve_defending"] # we ran game.resolveAttacks earlier and we're sorted already
+            else:
+                defenses_dict = {}
+
+            r.shuffle(self.resolution_dict["resolve_hexing"]["hexing"])
+            
+            while self.resolution_dict["resolve_hexing"]["hexing"] and not self.town_death:
+                atk_obj = self.resolution_dict["resolve_hexing"]["hexing"][0]
+                if self.getTargetPlayer(atk_obj.targets[0]).faction == faction_dict["Town"]:
+                    self.processVisit(atk_obj)
+                    if not atk_obj.cancelled: # *** ok so I need to now check for if Vet or Trapper kill Necro on hex... yay
+                        target = atk_obj.targets[0]
+                        if target.player_num in defenses_dict:
+                            defense_state = defenses_dict[target.player_num].determineState(from_start = 1, skip_bg = 0) # *** I think I can improve this but idc rn
+                        else:
+                            defense_state = None
+
+                        if defense_state:
+                            defense_obj = defenses_dict[target.player_num].getAction(defense_state)
+                            if defenses_dict[target.player_num].state == 0: # protecting is state 0. I figure this is more efficient than string comparison
+                                # resolveAtkDefend does this for us. I might implement a BG f'n and use it here too, idk. 
+                                defense_obj.targets[0].notifications.append("You were protected by a Bodyguard!")
+                                defenses_dict[target.player_num].actions[defense_state].pop(0)
+                                if (not defenses_dict[target.player_num].actions[defense_state]):
+                                    del defenses_dict[target.player_num].actions[defense_state]
+                                
+                                # we can let the counterattack be handled by queueResolution and calling resolveAttacks again, 
+                                # but the sacrifice we need to resolve here because it may affect if a Townie has died or not
+                                # *** DO NOTE, decent odds there may be corner cases here I am not covering appropriately.
+                                self.queueResolution(actionObject("counterattacking", defense_obj.player, [atk_obj.player]))
+
+                                defense_obj.player.notifications.append("You protected your target from an attack!")
+                                sacrifice_obj = actionObject("sacrificing", defense_obj.player, [defense_obj.player])
+                                if sacrifice_obj.player.player_num in defenses_dict: # checking for a defense other than BG
+                                    sac_defense_state = defenses_dict[sacrifice_obj.player.player_num].determineState(from_start = 1, skip_bg = 1)
+                                else:
+                                     sac_defense_state = None
+
+                                if sac_defense_state: # resolve attack either given either a defense or the attack is successful
+                                    sac_defense_obj = defenses_dict[sacrifice_obj.player.player_num].getAction()
+                                    self.resolveAtkDefense(sacrifice_obj,  defenses_dict, sac_defense_obj, sac_defense_state, sacrifice_obj.player.player_num)
+                                else:
+                                    if sacrifice_obj.player.faction == faction_dict["Town"]: # you laugh but technically a Necro can sacrfice itself for a Townie against another Necro's hex. 
+                                        self.town_death = 1
+                                    self.successfulAttack(sacrifice_obj, sacrifice_obj.player)
+                            
+                            else: # Necro hex into a defense other than protect
+                                self.resolveAtkDefense(atk_obj, defenses_dict, defense_obj, defense_state, target.player_num)
+
+                        else: # Necro hex into no defense
+                            # hexing is just a basic attack. this avoids placing it in atk_flags
+                            atk_stopped = (atk_flags["general_killing"] & target.innate_defense)  
+
+                            atk_stopped = atk_stopped & -atk_stopped
+                            if atk_stopped:
+                                self.resolveInnateDefense(atk_obj, target, atk_stopped)
+                            else:
+                                self.successfulAttack(atk_obj, target)
+                                self.town_death = 1
+                else:
+                    atk_obj.player.notifications.append("Your hex would have activated, but your target is not a member of the Town!")
+
+                self.resolution_dict["resolve_hexing"]["hexing"].pop(0)
+    
     def getPlayerAppearance(self, player, use_case = None):
         if (use_case == "role"):
             return self.players[player.perpetuated["appearance"]].role_name
@@ -1180,7 +1268,9 @@ class game:
         # -nxt_nodes_to_eval: initialized to empty list. Used to hold eval status (0: eval not needed, 1: eval needed, 2: remove node) of
         #       the transport node sets constructed by buildNodeList. Kept separately so that for loop can iterate through 
         #       nodes_to_eval without affecting the status the nodes should have as of the last pass. 
-        eval_obj = evalObject(resolve_obj.player, num_players, cancel_list)
+        
+        eval_obj = evalObject(self.resolution_dict["resolve_transporting"]["transporting"], num_players, cancel_list) # *** need to test
+        # *** also I know I thought about this before, but can the double layers here really not be fixed? idk. think about sometime maybe
   
         node_list = self.buildNodeList(eval_obj, update_eval=True) 
 
@@ -1385,8 +1475,9 @@ class game:
         node_list = self.buildNodeList(eval_obj)
         num_nodes = len(node_list)
 
-        for new_disguise in resolution_obj.player:
+        for new_disguise in self.resolution_dict["resolve_disguising"]["disguising"]:
             active_disguise = eval_obj.actions_list[new_disguise.player.player_num]
+            #print(eval_obj.actions_list)
             if active_disguise: 
                 # *** Right now there can only ever be one active disguise per player, would need to re-write if that changes
                 self.cancelNodeAction(eval_obj, node_list, new_disguise.player.player_num, same_night=False)
@@ -1396,6 +1487,8 @@ class game:
                 t1.perpetuated["appearance"] = t1.player_num
 
             num_nodes = self.addNode(node_list, new_disguise, eval_obj, num_nodes, update_eval=True)
+
+            new_disguise.player.perpetuated["active_disguise"] = [new_disguise.targets[0].player_num, new_disguise.targets[1].player_num]
         
         # don't need to update nxt_nodes_to_eval because this one doesn't loop, as opposed to the transport resolution
         for node_set in eval_obj.nxt_nodes_to_eval:
