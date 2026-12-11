@@ -75,7 +75,6 @@ class player:
         else:
             self.perpetuated = {
                 "appearance" : self.player_num,
-                "cleaned" : 0,
                 "doused_by" : [],
                 "living_status" : 1,
                 "potions" : 0,
@@ -620,14 +619,14 @@ class necroClass (NENCShieldClass):
                         del self.action_to_role_map[opt]
 
                 match action_obj.action:
-                    # *** add cleans
                     # *** maybe pull off defaults idk
                     case "delivering":
                         if not self.perpetuated["delivered_potions"]:
                             self.perpetuated["delivered_potions"] = {}
-                    case "disguising":
-                        if not self.perpetuated["active_disguise"]:
-                            self.perpetuated["active_disguise"] = [-1, -1]
+                    # this is checked in the action itself
+                    #case "disguising":
+                    #    if not self.perpetuated["active_disguise"]:
+                    #        self.perpetuated["active_disguise"] = [-1, -1]
                     case "dousing":
                         if not self.perpetuated["douses"]:
                             self.perpetuated["douses"] = []
