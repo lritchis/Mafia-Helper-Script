@@ -267,10 +267,15 @@ action_dict = {
                                 "targeted" : 0
             },
     "hexing" : {"priority" : autoIncrementPrio(),
-                            "is_visit" : 0, # ***
-                            "max_targets" : 1,
-                            "targeted" : 1
-        },
+                                    "is_visit" : 0, # ***
+                                    "max_targets" : 1,
+                                    "targeted" : 1
+    },
+    "resolve_hexing" : {"priority" : autoIncrementPrio(),
+                                    "is_visit" : 0,
+                                    "max_targets" : 0,
+                                    "targeted" : 0
+    },
     "resolve_binding" : {"priority" : autoIncrementPrio(), # *** just do auto priority already lol
                      "is_visit" : 0,
                      "targeted" : 0
@@ -293,7 +298,7 @@ action_dict = {
 #   action_dict[action]["priority"] = priority_num
 
 death_message_dict = {
-    "alerting" : "killed by an alerting Veteran",
+    "alerting" : "killed by an alert",
     "trapping_atk" : "killed by a Trapper",
     "sacrificing" : "died protecting someone", # for use to set BG's message
     "counterattacking" : "killed by a Bodyguard", # *** verify
