@@ -4,7 +4,7 @@ import re
 __all__ = ["category_regex", "roles_regex", "action_dict", "death_message_dict", 
            "atk_state_map", "num_atk_states", "defense_state_map", "num_defense_states",
            "atk_flags", "innate_defense_dict",
-           "startsWVowel", "investigator_categories_dict", 
+           "getRoleDescriptor", "investigator_categories_dict", 
            "role_class_dict", "faction_dict",
            "res_name_map"]
 
@@ -375,6 +375,17 @@ def startsWVowel(text):
     else:
         return 0
 
+def getRoleDescriptor (role_name): 
+    if "unique" in role_class_dict[role_name]:
+        descriptor = "the "
+    elif startsWVowel(role_name):
+        descriptor = "an "
+    else:
+        descriptor = "a "
+    descriptor = descriptor + role_name
+    
+    return descriptor
+
 investigator_categories = [
     #["Jailor", "Scientist", "Bodyguard", "Godfather", "Arsonist", "Jester"],
     #["Medium", "Doctor", "Janitor", "Shapeshifter", "Serial Killer", "Amnesiac"],
@@ -454,11 +465,13 @@ role_class_dict = {
 
     "Medium" : {"actions" : ["hallowing"],
                 "faction" : "Town",
-                "perpetuated" : {"self-hallow" : 1}
+                "perpetuated" : {"self-hallow" : 1},
+                "unique" : 1
     },
 
     "Retributionist" : {"actions" : ["reviving"], # *** May eventually want to place conditionals on this, idk
-                "faction" : "Town"
+                "faction" : "Town",
+                "unique" : 1
     },
 
     "Transporter" : {"actions" : ["transporting"],
@@ -477,7 +490,8 @@ role_class_dict = {
 
     "Veteran" : {"actions" : [],
                 "faction" : "Town",
-                "perpetuated" : {"alerts" : 3,"vest" : 1}
+                "perpetuated" : {"alerts" : 3,"vest" : 1},
+                "unique" : 1
     },
 
     "Vigilante" : {"actions" : [],
@@ -487,7 +501,8 @@ role_class_dict = {
 
     "Godfather" : {"actions" : ["killing"],
                 "faction" : "Mafia",
-                "night_immune" : 1
+                "night_immune" : 1,
+                "unique" : 1
     },
 
     "Blackmailer" : {"actions" : ["blackmailing"],
@@ -510,19 +525,26 @@ role_class_dict = {
 
     "Disguiser" : {"actions" : ["disguising"],
                 "faction" : "Mafia",
-                "perpetuated" : {"active_disguise" : [-1, -1]}
+                "perpetuated" : {"active_disguise" : [-1, -1]},
+                "unique" : 1
     },
 
     "Janitor" : {"actions" : [],
                 "faction" : "Mafia",
-                "perpetuated" : {"cleans" : 3, "cleans_on" : set()}
+                "perpetuated" : {"cleans" : 3},
+                "unique" : 1
     },
 
     "Mafioso" : {"actions" : [],
                 "faction" : "Mafia",
-                "perpetuated" : {"shot" : 1}
+                "perpetuated" : {"shot" : 1},
+                "unique" : 1
     },
-
+    "Ritualist" : {"actions" : [],
+                    "faction" : "Mafia",
+                    "perpetuated" : {"incant" : 2},
+                    "unique" : 1
+        },
     "Shapeshifter" : {"actions" : [],
                 "faction" : "Mafia",
                 "perpetuated" : {"action" : 1}
@@ -545,7 +567,8 @@ role_class_dict = {
 
     "Werewolf" : {"actions" : [],
                 "faction" : "NK",
-                "night_immune" : 1
+                "night_immune" : 1,
+                "unique" : 1
     },
 
     "Lifebinder" : {"actions" : ["binding"],
