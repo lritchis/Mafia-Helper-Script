@@ -87,7 +87,6 @@ class player:
 
         if(self.perpetuated["potions"] > 0):
             self.addAction("drinking potion") #*** need to verify this is correct lol
-            self.max_actions = 1
 
         if("immunities" in role_class_dict[self.role_name]):
             for immunity in role_class_dict[self.role_name]["immunities"]:
@@ -99,29 +98,23 @@ class player:
             case 'Jailor':
                 if(self.perpetuated["cannot_execute"] | (self.perpetuated["executions"] < 1)):
                     self.addAction("jailing")
-                    self.max_actions = 1
                 else:
                     self.addAction("jailing")
                     self.addAction("executing")
-                    self.max_actions = 2
             case 'Arsonist':
                 if(self.perpetuated["first_douse"]):
                     self.addAction("dousing",2)
                 else:
                     self.addAction("dousing",1)
-                self.max_actions += 1
 
                 if(self.perpetuated["douses"]):
                     self.addAction("igniting",len(self.perpetuated["douses"]))
                     #if(night_num == 3): # temporary or permanent removal for re-work
-                    self.max_actions += 1
             case 'Jester':
                 if night_num == 1:
                     self.addAction("vesting")
-                    self.max_actions += 1
                 if self.perpetuated["living_status"] == 0: # *** this needs an actual condition
                     self.addAction("haunting")
-                    self.max_actions += 1
             case _:
                 for static_action in role_class_dict[self.role_name]["actions"]:
                     self.addAction(static_action, act_slots=[self.action_slots[0]])
@@ -322,6 +315,9 @@ class medicClass (player):
 class trapperClass (player): 
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
+        if perpetuated_element:
+            self.perpetuated["traps_landed"] = set(self.perpetuated["traps_landed"])
+        
         if self.perpetuated["kill"]:
             self.addAction("trapping",  max_targets=1)
         else:
@@ -353,10 +349,8 @@ class vigiClass (player):
 
         if self.perpetuated["bullets"] > 0 and not self.perpetuated["loaded"]:
             self.addAction("loading")
-            self.max_actions += 1
         elif self.perpetuated["loaded"]:
             self.addAction("shooting")
-            self.max_actions += 1
 
     def act(self, action_obj):
             match action_obj.action:
@@ -507,7 +501,6 @@ class craigClass (RMClass): # I am contractually obligated to specify that Craig
             self.addAction("investigating")
             self.addAction("stalking")
             self.addAction("transporting")
-            ###self.max_actions += 1
 
     def act(self, action_obj):
         if action_obj.action != "general_killing":
@@ -674,7 +667,6 @@ class doomClass (player):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
 
-        self.max_actions += 1
         if night_num == 1:
             self.addAction("checking")
 
