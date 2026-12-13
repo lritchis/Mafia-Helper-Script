@@ -186,12 +186,11 @@ class game:
                 player.playerQueueAction(current_action)
 
                 max_targets = player.action_keywords_dict[current_action]["max_targets"]
-
                 if(re.search(r"\s(" + player.all_actions_regex + r")\s{0,1}",action_text)): # there is at least one more action
                     # *** NOTE this does not work for actions attempted that aren't in the keywords, if it is alongside 
                     # a valid action. Not pressing but should be fixed. 
                     # I think can be fixed by creating a player list regex? idk
-                    targetting_text = re.sub(r",\s(" + player.all_actions_regex + r").+", "", action_text) # remove the next action and everything after
+                    targetting_text = re.sub(r",\s(" + player.all_actions_regex + r").*", "", action_text) # remove the next action and everything after
                     action_text = re.sub(r"\A" + targetting_text + ",","",action_text)
                 else:
                     targetting_text = action_text
@@ -225,6 +224,7 @@ class game:
         action_eval_map = {
             "arming" : self.resolveArm,
             "activating" : self.queueActivate,
+            "drinking potion" : self.queueDrinkingPotion,
             "igniting" : self.resolveIgnite,
             "reviving" : self.resolveRevive,
             "jailing" : self.resolveJail,
@@ -259,6 +259,7 @@ class game:
             "resolve_attacking" : self.resolveAttacks,
             "hexing" : self.queueResolution,
             "resolve_hexing" : self.resolveHexes,
+            "resolve_death_delivering" : self.resolveDeathDelivers,
             "resolve_binding" : self.resolveBinds,
             "watching" : self.queueResolution,
             "tracking" : self.queueResolution,
@@ -270,6 +271,7 @@ class game:
         self.active_defense_res_dict = {
                     "saving" : self.resolveSave,
                     "activating" : self.resolveActivate,
+                    "drinking potion" : self.resolveDrinkingPotion,
                     "self-saving" : self.resolveSelfSave,
                     "blessing" : self.resolveBless
                 }
@@ -352,6 +354,8 @@ class game:
             for target in action_obj.targets:
                 if (target.trappers_targeting):
                     for trapper in target.trappers_targeting:
+                        trapper.perpetuated["traps_landed"] = set(trapper.perpetuated["traps_landed"])
+
                         if(action_obj.player.player_num in trapper.perpetuated["traps_landed"]):
                             trapper.perpetuated["traps_landed"].remove(action_obj.player.player_num)
                             trapper.perpetuated["num_traps"] = 1
@@ -515,6 +519,11 @@ class game:
             if dying_player.faction == faction_dict["Town"]:
                 self.town_death = 1 # used to track activation of Necro hex
 
+            if "delivered_potions" in dying_player.perpetuated:
+                targets = [int(target_num) for target_num in dying_player.perpetuated["delivered_potions"] if target_num != dying_player.player_num]
+                self.queueResolution(actionObject("death_delivering", player = dying_player, targets = targets))
+                #del dying_player.perpetuated["delivered_potions"] #***
+
         else:
             sys.exit("Death source not recognized: " + death_source.action)
 
@@ -532,7 +541,7 @@ class game:
             
             # *** can modify this text to include "the" for unique roles. If I'm not lazy
             noti += "He/She was "
-            if(dead_player.perpetuated["cleaned_by"]):
+            if "cleaned_by" in dead_player.perpetuated:
                 noti += "cleaned."
 
                 del dead_player.perpetuated["cleaned_by"] # done here so we can still tell they were cleaned. 
@@ -815,6 +824,10 @@ class game:
 
     def resolveClean(self, action_obj):
         if "cleaned_by" in action_obj.targets[0].perpetuated:
+            # this seems silly, it might be. making it a set here means I don't need to add logic for 
+            # cleaning the same person twice. Which I figure is probably equally computationally expensive?
+            # my source is I made it the frick up
+            action_obj.targets[0].perpetuated["cleaned_by"] = set(action_obj.targets[0].perpetuated["cleaned_by"])
             action_obj.targets[0].perpetuated["cleaned_by"].add(action_obj.player.player_num)
         else:
             action_obj.targets[0].perpetuated["cleaned_by"] = {action_obj.player.player_num}
@@ -845,6 +858,19 @@ class game:
                 sys.exit("Error in queueActivate: activation attempted for " + target_name + " when they don't have a potion from " + action_obj.player.player_name + ".")
             
         self.queueResolution(action_obj)
+
+    def queueDrinkingPotion(self, action_obj):
+        if "potions" in action_obj.player.perpetuated:
+            action_obj.player.perpetuated["potions"] -= 1
+
+            if action_obj.player.perpetuated["potions"] == 0:
+                del action_obj.player.perpetuated["potions"]
+
+            action_obj.targets = [action_obj.player] # *** might want to make something in action_dict indicate self targets to do this automatically. idk
+            self.queueResolution(action_obj)
+
+        else:
+            sys.exit("Internal error: game.queueDrinkingPot() called for player (" +  action_obj.player.player_name + ") without a potion.")
 
     def queueSelfSave(self, action_obj):
         action_obj.targets = [action_obj.player]
@@ -983,14 +1009,18 @@ class game:
                 defense_state = None
 
             while (atks_dict[player_num].state < num_atk_states):
+                attack_obj = atks_dict[player_num].getAction(atk_state)
+
+                if (attack_obj.action == "mauling") | (attack_obj.action == "mauling_visitor") | (attack_obj.action == "alerting"):
+                    # *** can be made better I think
+                    self.players[attack_obj.player.player_num].notifications.append("You attacked someone!")
+
                 if defense_state: # using the state condition prevents issues like inapplicable BGs from being an issue
                     defense_obj = defenses_dict[player_num].getAction(defense_state)
-                    attack_obj = atks_dict[player_num].getAction(atk_state)
 
                     defense_state = self.resolveAtkDefense(attack_obj, defenses_dict, defense_obj, defense_state, player_num)
 
                 else:
-                    attack_obj = atks_dict[player_num].getAction(atk_state)
                     attacked_player = self.players[player_num]
 
                     atk_stopped = (atk_flags[attack_obj.action] & attacked_player.innate_defense)
@@ -1015,10 +1045,6 @@ class game:
                         self.resolveInnateDefense(attack_obj, attacked_player, atk_stopped)
                     else:
                         self.successfulAttack(attack_obj, attacked_player)
-
-                    if (attack_obj.action == "mauling") | (attack_obj.action == "mauling_visitor") | (attack_obj.action == "alerting"):
-                        # *** can be made better I think
-                        self.players[attack_obj.player.player_num].notifications.append("You attacked someone!")
 
                 atks_dict[player_num].actions[atk_state].pop(0)
                 if (not atks_dict[player_num].actions[atk_state]): # exhausted actions in this atk state, list empty
@@ -1067,6 +1093,10 @@ class game:
             else:
                 defense_obj.player.notifications.append("Someone tried to attack your N" + str(night_delivered) + " target but you saved them!")
 
+        return
+
+    def resolveDrinkingPotion(self, defense_obj, attacked_player):
+        attacked_player.notifications.append("Someone tried to attack you but your potion saved you!") # *** verify
         return
     
     def resolveSave(self, defense_obj, attacked_player):
@@ -1178,6 +1208,13 @@ class game:
                     atk_obj.player.notifications.append("Your hex would have activated, but your target is not a member of the Town!")
 
                 self.resolution_dict["resolve_hexing"]["hexing"].pop(0)
+
+    def resolveDeathDelivers(self, resolution_obj):
+        for dead_alch_act_obj in self.resolution_dict["resolve_death_delivering"]["death_delivering"]:
+            for player_num in dead_alch_act_obj.targets:
+                self.players[player_num].gainPotion()
+
+            del dead_alch_act_obj.player.perpetuated["delivered_potions"]
     
     def getPlayerAppearance(self, player, use_case = None):
         if (use_case == "role"):
@@ -1449,7 +1486,8 @@ class game:
             # only want to mark node for re-eval if something changes, so increasing both targets to 3 and beyond does not mark
             if (update_eval) and (node_set["targets"][t0] <= 2) and (node_set["targets"][t0] <= 2):
                 if(node_set not in eval_obj.nxt_nodes_to_eval):
-                    eval_obj.nxt_nodes_to_eval.add(node_set) # *** fix
+                    eval_obj.nxt_nodes_to_eval.append(node_set) # *** I think what was meant to happen here was I need to make this a set
+                    #eval_obj.nxt_nodes_to_eval.add(node_set) # *** fix
 
         else:
             node_list.append({"targets" : {t0: 1, t1: 1}, "actions" : [action]})
@@ -1468,7 +1506,7 @@ class game:
         for player in self.players:
             if "active_disguise" in player.perpetuated:
                 if(player.perpetuated["active_disguise"][0] >= 0):
-                    old_disguises.append(actionObject("disguising", player, player.perpetuated["active_disguise"]))
+                    old_disguises.append(actionObject("disguising", player, [self.players[player_num] for player_num in player.perpetuated["active_disguise"]]))
         eval_obj = evalObject(old_disguises, len(self.players))
 
         node_list = self.buildNodeList(eval_obj)
@@ -1480,8 +1518,8 @@ class game:
             if active_disguise: 
                 # *** Right now there can only ever be one active disguise per player, would need to re-write if that changes
                 self.cancelNodeAction(eval_obj, node_list, new_disguise.player.player_num, same_night=False)
-                t0 = self.getTargetPlayerAbs(active_disguise[0].targets[0]) # *** has been changed to Abs because it should not follow transports; not tested
-                t1 = self.getTargetPlayerAbs(active_disguise[0].targets[1])
+                t0 = active_disguise[0].targets[0]
+                t1 = active_disguise[0].targets[1]
                 t0.perpetuated["appearance"] = t0.player_num
                 t1.perpetuated["appearance"] = t1.player_num
 
@@ -1552,10 +1590,10 @@ class defenseResObject(resObject):
         self.state = -1 # set uninitialized state to -1
 
     def addAction(self, action_to_add):
-        if action_to_add.action != "activating":
+        if action_to_add.action in defense_state_map:
             action_type = action_to_add.action
         else:
-            action_type = "saving" # activating and saving take the same priority so should be combined
+            action_type = "saving" # drinking potion and activating take the same priority as saving
             # *** arguably then I should change the way states work to not care about the particular action, though. hmm
 
         if action_type in self.actions:
