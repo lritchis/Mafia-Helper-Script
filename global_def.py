@@ -45,6 +45,10 @@ action_dict = {
                      "is_visit" : 0,
                      "targeted" : 1
     }, # this is listed alongside saves in the info doc, but it is treated as a transcendent action
+    "drinking potion" : {"priority" : autoIncrementPrio(), 
+                         "is_visit" : 0,
+                         "targeted" : 0
+    },
     "igniting" : {"priority" : autoIncrementPrio(),
                      "is_visit" : 0,
                      "targeted" : 0
@@ -246,6 +250,10 @@ action_dict = {
                      "is_visit" : 0,
                      "targeted" : 0
     },
+    "resolve_death_delivering" : {"priority" : autoIncrementPrio(),
+                         "is_visit" : 0,
+                         "targeted" : 0
+    },
     "tracking" : {"priority" : autoIncrementPrio(),
                          "is_visit" : 1,
                          "max_targets" : 1,
@@ -265,7 +273,7 @@ action_dict = {
     "resolve_attacking" : {"priority" : autoIncrementPrio(), 
                                 "is_visit" : 0,
                                 "targeted" : 0
-            },
+    },
     "hexing" : {"priority" : autoIncrementPrio(),
                                     "is_visit" : 0, # ***
                                     "max_targets" : 1,
@@ -276,7 +284,11 @@ action_dict = {
                                     "max_targets" : 0,
                                     "targeted" : 0
     },
-    "resolve_binding" : {"priority" : autoIncrementPrio(), # *** just do auto priority already lol
+    "death_delivering" : {"priority" : autoIncrementPrio(),
+                                    "is_visit" : 0,
+                                    "targeted" : 1
+    },
+    "resolve_binding" : {"priority" : autoIncrementPrio(),
                      "is_visit" : 0,
                      "targeted" : 0
     },
@@ -367,7 +379,10 @@ for priority_ind, defense in enumerate(defense_actions):
 num_defense_states = len(defense_actions)
 # *** ok, I think there must be a better way to do this; namely, make saving/activating the same priority and the states 
 # go by priority, I think? Leaving for now but should fix this later
-defense_actions.append("activating") # being added so it maps to resolve_defending
+# *** the above would require a queue mapping to a different action, because activating has its priority to avoid
+# transport and block issues
+defense_actions.append("activating") # being added so it maps to resolve_defending, but is not its own state
+defense_actions.append("drinking potion")
 
 def startsWVowel(text):
     if(re.match(r'\A[AEIOUaeiou]',text)):
