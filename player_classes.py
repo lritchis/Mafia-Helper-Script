@@ -84,8 +84,9 @@ class player:
             if("perpetuated" in role_class_dict[self.role_name]):
                 self.populatePerpetuated()
 
-        if(self.perpetuated["potions"] > 0):
-            self.addAction("drinking potion") #*** need to verify this is correct lol
+        if "potions" in self.perpetuated:
+            self.action_slots.append([self.perpetuated["potions"]])
+            self.addAction("drinking potion", [self.action_slots[-1]])
 
         if("immunities" in role_class_dict[self.role_name]):
             for immunity in role_class_dict[self.role_name]["immunities"]:
@@ -195,20 +196,30 @@ class player:
         for expected_elem, default_value in role_class_dict[self.role_name]["perpetuated"].items():
             self.perpetuated[expected_elem] = default_value 
 
+    def gainPotion(self, init = 0):
+        if not init:
+            self.notifications.append("You now have a potion!")
+
+        if "potions" in self.perpetuated:
+            self.perpetuated["potions"] += 1
+        else:
+            self.perpetuated["potions"] = 1
+
 class alchClass (player):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
         super().__init__(player_name, player_num, role_name, night_num, perpetuated_element)
         if night_num == 0:
-            self.perpetuated["delivered_potions"][str(player_num)] = {"night_num" : night_num} # start with self potion
+            self.perpetuated["potions"] = 1 # start with self potion
 
-        if night_num <= 2:
-            self.addAction("delivering to", max_targets=2)
-        else:
-            self.addAction("delivering to", max_targets=1)
+        elif self.perpetuated["living_status"]: # *** ehh this needs fixed generally
+            if night_num <= 2:
+                self.addAction("delivering to", max_targets=2)
+            else:
+                self.addAction("delivering to", max_targets=1)
 
-        if self.perpetuated["delivered_potions"]:
-            self.action_slots.append([1])
-            self.addAction("activating", act_slots = self.action_slots[-1], max_targets=len(self.perpetuated["delivered_potions"]))
+            if self.perpetuated["delivered_potions"]:
+                self.action_slots.append([1])
+                self.addAction("activating", act_slots = [self.action_slots[-1]], max_targets=len(self.perpetuated["delivered_potions"]))
 
     def act(self, action_obj):
         if action_obj.action == "delivering to":
@@ -694,7 +705,9 @@ player_class_map = {
             "Shapeshifter" : craigClass,
             "Stalker" : RMClass,
             "Werewolf" : werewolfClass,
+            "Lifebinder" : NENCShieldClass,
             "Necromancer" : necroClass,
+            "Witch" : NENCShieldClass,
             "Amnesiac" : amneClass,
             "Doomsayer" : doomClass
         }
