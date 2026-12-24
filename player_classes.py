@@ -448,6 +448,9 @@ class RMClass (player):
             if self.perpetuated["shield"]:
                 self.innate_defense |= innate_defense_dict["shield"]
 
+        elif night_num == 3:
+            del self.perpetuated["shield"]
+
     def useShield(self):
         self.innate_defense -= innate_defense_dict["shield"]
         self.perpetuated["shield"] = 0
@@ -503,6 +506,8 @@ class craigClass (RMClass): # I am contractually obligated to specify that Craig
         if not ((night_num - 1) % 3):
             self.perpetuated["action"] = 1
 
+        self.addAction("acting for")
+
         if (self.perpetuated["action"]):
             self.addAction("blackmailing")
             self.addAction("blocking")
@@ -513,12 +518,21 @@ class craigClass (RMClass): # I am contractually obligated to specify that Craig
             self.addAction("transporting")
 
     def act(self, action_obj):
-        if action_obj.action != "general_killing":
-            # *** The one case where this gets tricky is if transporting and gets cancelled by Witch control
-            self.perpetuated["action"] = 0
+        # check if action is acting for, drinking potion, or general_killing
+        # *** probably more reliable way to do this
+        if not re.match(r"a|dr|g", action_obj.action): 
+            if hasattr(action_obj, "ally"):
+                action_obj.player = action_obj.ally
+                action_obj.player.act(action_obj)
+           
+            else:
+                if re.match("t", action_obj.action):
+                    for target in action_obj.targets:
+                        if target.player_num in self.mafia_obj.mafia_kill_targets:
+                            sys.exit("Error: Shapeshifter " + self.player_name + " attempting to transport Mafia kill target (" + target.player_name + ")")
+                 # *** The one case where this gets tricky is if transporting and gets cancelled by Witch control
+                self.perpetuated["action"] = 0
 
-            # *** Need to add further stipulation about not transporting the target of a Mafia kill
-            # because killing is lower on the priority list, I may check that as part of killing/arming? idk
         return 1
     
 #class nightImmuneClass (player):
