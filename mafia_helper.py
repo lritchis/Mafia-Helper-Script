@@ -132,12 +132,13 @@ class game:
                 self.notify_for_deaths.add(player_obj)
 
             self.players.append(player_obj)
-            
+
         if vote_target:
             vote_target = self.targetText2PlayerNum(vote_target)
             for notified_player in self.notify_for_deaths: 
                 notified_player.getDeathInfo(self.players[vote_target], is_vote=1) # *** kinda brute force, hopefully change when making day phase script
             self.players[vote_target].perpetuated["living_status"] = 0
+            self.num_living -= 1
 
         if mafia_dict:
             self.mafia_obj = mafiaFactionClass(mafia_dict, self.night_num, self.num_living > int(len(self.players) / 2))
@@ -223,6 +224,7 @@ class game:
     def evaluateActions(self): 
         action_eval_map = {
             "arming" : self.resolveArm,
+            "acting for" : self.queueActingFor,
             "activating" : self.queueActivate,
             "drinking potion" : self.queueDrinkingPotion,
             "igniting" : self.resolveIgnite,
@@ -494,6 +496,8 @@ class game:
 
     def killPlayer(self, player_num, death_source):
         if death_source.action in death_message_dict:
+            self.num_living -= 1
+
             dying_player = self.players[player_num]
             dying_player.perpetuated["living_status"] = 0
             if death_source.action == "sacrificing":
@@ -659,6 +663,17 @@ class game:
             sys.exit("Error: Armed Mafia cannot act if they do not kill. (Armed Mafia: " + armed_mafia.player_name + ")")
 
         return 1
+
+    def queueActingFor(self, action_obj):
+        for ally_action in self.players[action_obj.targets[0]].actions:
+            # all of the valid actions Shapeshifter can take for an ally will use only the default action slot
+            if ally_action.player.action_keywords_dict[ally_action.action]["act_slots"][0] is ally_action.player.action_slots[0]:
+                ally_action.ally = ally_action.player
+                ally_action.player = action_obj.player
+                return # this assumes there is only one possible valid action. If this becomes untrue then will need to change         
+
+        # I could see this being within the for loop, to only run if an action is actually being taken, but idk I think this is more useful?
+        sys.exit("Error: No valid action found in: " + action_obj.player.player_name + " acting for " + self.players[action_obj.targets[0]].player_name)
     
     def resolveWiretap(self, action_obj):
         if self.num_living > (len(self.players)/2):
