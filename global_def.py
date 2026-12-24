@@ -37,6 +37,11 @@ action_dict = {
                      "max_targets" : 1,
                      "targeted" : 1
     },
+    "acting for" : {"priority" : autoIncrementPrio(),
+                         "is_visit" : 0,
+                         "max_targets" : 1,
+                         "targeted" : 1
+    },
     "seancing" : {"priority" : autoIncrementPrio(),
                      "is_visit" : 0,
                      "targeted" : 1
