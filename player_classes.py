@@ -77,7 +77,6 @@ class player:
                 "appearance" : self.player_num,
                 "doused_by" : [],
                 "living_status" : 1,
-                "potions" : 0,
                 "gained_temp_immunities" : set()
             }
 
@@ -86,7 +85,7 @@ class player:
 
         if "potions" in self.perpetuated:
             self.action_slots.append([self.perpetuated["potions"]])
-            self.addAction("drinking potion", [self.action_slots[-1]])
+            player.addAction(self, "drinking potion", [self.action_slots[-1]])
 
         if("immunities" in role_class_dict[self.role_name]):
             for immunity in role_class_dict[self.role_name]["immunities"]:
@@ -117,7 +116,7 @@ class player:
                     self.addAction("haunting")
             case _:
                 for static_action in role_class_dict[self.role_name]["actions"]:
-                    self.addAction(static_action, act_slots=[self.action_slots[0]])
+                    player.addAction(self, static_action, act_slots=[self.action_slots[0]])
 
     def addAction(self, keyword, act_slots = None, max_targets = None):
     # region Function: player.addAction
