@@ -24,9 +24,9 @@ gameVar = game(game_file)
 
 # Make directory for output data
 Path("MafiaHelper Out").mkdir(exist_ok=True)
-Path("MafiaHelper Out\\" + gameVar.filename + "\\").mkdir(exist_ok=True)
-Path("MafiaHelper Out\\" + gameVar.filename + "\\" + "init\\").mkdir(exist_ok=True)
-savePath = str(Path.cwd()) + "\\MafiaHelper Out\\" + gameVar.filename + "\\" + "init\\"
+Path("MafiaHelper Out/" + gameVar.filename + "/").mkdir(exist_ok=True)
+Path("MafiaHelper Out/" + gameVar.filename + "/" + "init/").mkdir(exist_ok=True)
+savePath = str(Path.cwd()) + "/MafiaHelper Out/" + gameVar.filename + "/" + "init/"
 
 initActionsFile = open(savePath + gameVar.filename + " actions template.txt",'w')
 num_players = len(gameVar.categories)
