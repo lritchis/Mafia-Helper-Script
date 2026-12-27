@@ -3,19 +3,24 @@ import sys
 import json
 from json_helper import json_default
 from pathlib import Path
-import tkinter as tk
-from tkinter import filedialog
 
-root = tk.Tk()
-root.withdraw()
 
-gameFile = filedialog.askopenfilename(filetypes=[("Text Files", ".txt")])
-if not gameFile: ## user opts not to select a file
+if (len(sys.argv) >= 2):
+    game_file = sys.argv[1]
+else:
+    import tkinter as tk
+    from tkinter import filedialog
+    root = tk.Tk()
+    root.withdraw()
+    
+    game_file = filedialog.askopenfilename(filetypes=[("Text Files", ".txt")])
+
+if not game_file: ## user opts not to select a file
     sys.exit("No file selected. Ending program.")
 
 ##*** Check if file is formatted properly
 # initialize game object, where all data is stored
-gameVar = game(gameFile)
+gameVar = game(game_file)
 
 # Make directory for output data
 Path("MafiaHelper Out").mkdir(exist_ok=True)
