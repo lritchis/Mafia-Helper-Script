@@ -282,7 +282,7 @@ class game:
             innate_defense_dict["shield"] : "Someone tried to attack you but they broke your shield instead!",
             innate_defense_dict["night_immune"] : "Someone tried to attack you but you are immune!",
             innate_defense_dict["maul_immune"] : "Someone tried to attack you but you are immune!",
-            innate_defense_dict["vest"] : "Someone tried to attack you but you were protected by your vest!"
+            innate_defense_dict["vest"] : "Someone tried to attack you but you were vested!"
         } 
 
         #self.public_announcements = []
