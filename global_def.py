@@ -15,7 +15,7 @@ jailor_regex = r"\AJailor\b"
 TI_regex = r"\AInvestigator\b|\ALookout\b|\AScientist\b|\ATracker\b"
 TK_regex = r"\AMedic\b|\ATrapper\b|\AVeteran\b|\AVigilante\b"
 TP_regex = r"\AAlchemist\b|\ABodyguard\b|\ACleric\b|\ADoctor\b"
-TS_regex = r"\AEscort\b|\AMedium\b|\ARetributionist\b|\ATransporter\b"
+TS_regex = r"\AEscort\b|\AMedium\b|\APriest\b|\ARetributionist\b|\ATransporter\b" # *** need to remove Retri?
 RT_regex = TI_regex + r"|" + TK_regex + r"|" + TP_regex + r"|" + TS_regex
 mafia_regex = r"\ABlackmailer\b|\AConsigliere\b|\AConsort\b|\ACourier\b|\ADisguiser\b|\AGodfather\b|\AJanitor\b|\AMafioso\b|\AShapeshifter\b|\AStalker\b"
 NK_regex = r"\AArsonist\b|\ASerial Killer\b|\AWerewolf\b"
@@ -415,7 +415,8 @@ investigator_categories = [
     ["Lookout", "Tracker", "Medic", "Stalker", "Werewolf", "Doomsayer"],
     ["Investigator", "Veteran", "Vigilante", "Consigliere", "Mafioso", "Necromancer"],
     ["Transporter", "Alchemist", "Trapper", "Courier", "Disguiser", "Lifebinder"],
-    ["Escort", "Retributionist", "Cleric", "Blackmailer", "Consort", "Ritualist", "Witch"]
+    ["Escort", "Priest", "Cleric", "Blackmailer", "Consort", "Ritualist", "Witch"]
+    #["Escort", "Retributionist", "Cleric", "Blackmailer", "Consort", "Ritualist", "Witch"]
 ]
 
 investigator_categories_dict = {}
@@ -483,15 +484,20 @@ role_class_dict = {
                 "immunities" : ["blocking"]
     },
 
-    "Medium" : {"actions" : ["hallowing"],
+    "Medium" : {"actions" : [],
                 "faction" : "Town",
-                "perpetuated" : {"self-hallow" : 1},
+                "perpetuated" : {},
                 "unique" : 1
     },
 
-    "Retributionist" : {"actions" : ["reviving"], # *** May eventually want to place conditionals on this, idk
+    # *** Retri removed?
+    #"Retributionist" : {"actions" : ["reviving"], # *** May eventually want to place conditionals on this, idk
+    #            "faction" : "Town",
+    #            "unique" : 1
+    #},
+    "Priest" : {"actions" : ["hallowing"],
                 "faction" : "Town",
-                "unique" : 1
+                "perpetuated" : {"self-hallow" : 1}
     },
 
     "Transporter" : {"actions" : ["transporting"],
