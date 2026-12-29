@@ -1,0 +1,17 @@
+TI Tracker tracker
+TS Transporter transporter
+TP Doctor doc
+TK Vigilante vigi
+RT1 Bodyguard bg
+RT2 Alchemist alch
+RT3 Medic medic
+RT4 Cleric cleric
+RT5 Veteran vet
+RT6 Trapper trapper
+RM1 Mafioso mafioso
+RM2 Courier courier
+RM3 Shapeshifter craig
+NK Serial Killer sk
+RN1 Werewolf ww
+RN2 Arsonist arso
+RNT Lifebinder lb
