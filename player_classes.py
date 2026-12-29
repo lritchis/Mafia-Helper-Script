@@ -203,6 +203,15 @@ class player:
             self.perpetuated["potions"] += 1
         else:
             self.perpetuated["potions"] = 1
+            
+class priestClass (player):
+    def act(self, action_obj):
+        if re.match("h", action_obj.action):
+            if action_obj.targets[0] is self: 
+                if self.perpetuated["self-hallow"]:
+                    self.perpetuated["self-hallow"] = 0
+                else:
+                    sys.exit("Error, Priest " + self.player_name + " attempting to hallow self after doing so already.")
 
 class alchClass (player):
     def __init__(self, player_name, player_num, role_name, night_num = 0, perpetuated_element = None):
@@ -699,6 +708,7 @@ class doomClass (player):
     # *** is act f'n necessary?
 
 player_class_map = {
+            "Priest" : priestClass,
             "Alchemist" : alchClass,             
             "Bodyguard" : bodyguardClass,
             "Cleric" : clericClass,
