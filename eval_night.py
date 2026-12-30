@@ -47,6 +47,7 @@ game_var.writeNotifications(notifications_file)
 game_var.json_data["filename"] = game_var.filename
 game_var.json_data["night"] = game_var.night_num
 game_var.json_data["role_slots"] = game_var.categories
+game_var.json_data["scheduled_actions"] = game_var.scheduled_actions
 
 num_players = len(game_var.players)
 for i in range(num_players):
