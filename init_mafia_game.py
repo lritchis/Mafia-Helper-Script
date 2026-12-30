@@ -34,6 +34,7 @@ num_players = len(gameVar.categories)
 initActionsFile.write("Night X")
 gameVar.json_data["filename"] = gameVar.filename
 gameVar.json_data["night"] = 0
+gameVar.json_data["scheduled_actions"] = {}
 
 gameVar.json_data["role_slots"] = gameVar.categories
 
