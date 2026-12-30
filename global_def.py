@@ -301,6 +301,10 @@ action_dict = {
                          "is_visit" : 0,
                          "targeted" : 0
     },
+    "dying from guilt" : {"priority" : autoIncrementPrio(),
+                         "is_visit" : 0,
+                         "targeted" : 0
+    },
     "wiretapping" : {"priority" : autoIncrementPrio(),
                          "is_visit" : 0,
                          "targeted" : 1
@@ -329,7 +333,8 @@ death_message_dict = {
     "igniting" : "ignited by an Arsonist",
     "resolve_binding" : "life-bound to someone that died",
     "hexing" : "hexed by a Necromancer",
-    "executing" : "executed by the Jailor"
+    "executing" : "executed by the Jailor",
+    "dying from guilt" : "died of guilt"
 }
 
 # define attack characteristics flag: 0bABCDE
