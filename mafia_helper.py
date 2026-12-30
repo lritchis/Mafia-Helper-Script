@@ -246,7 +246,7 @@ class game:
             "exact_investigating" : self.resolveInvestigate,
             "checking" : self.resolveCheck,
             "binding" : self.queueResolution,
-            "shooting" : self.queueResolution,
+            "shooting" : self.queueShooting,
             "general_killing" : self.queueResolution,
             "mafioso_killing" : self.queueResolution,
             "cleaning" : self.resolveClean,
@@ -339,7 +339,7 @@ class game:
 
     def processVisit(self, action_obj):
         # *** Trap and hallow still need to be integrated into f'n to process transports and cancels
-        action_obj.targets_player_num = action_obj.targets.copy
+        action_obj.targets_player_num = action_obj.targets.copy # *** this is used in Doc to track self-save. Shouldn't be needed. Remove.
         for i in range(len(action_obj.targets)):
             action_obj.targets[i] = self.getTargetPlayer(action_obj.targets[i])
             action_obj.targets[i].visitors.append(action_obj.player) 
@@ -837,6 +837,13 @@ class game:
 
         return 1
 
+    def queueShooting(self, action_obj):
+        if hasattr(action_obj.targets[0], "transported"):
+            action_obj.player.notifications.append("Your shot missed because your target was transported!")
+
+        else:
+            self.queueResolution(action_obj)
+
     def resolveClean(self, action_obj):
         if "cleaned_by" in action_obj.targets[0].perpetuated:
             # this seems silly, it might be. making it a set here means I don't need to add logic for 
@@ -1306,14 +1313,14 @@ class game:
                     break  
         num_players = len(self.players)
 
+        # *** This comment was outdated and I updated affected_locations, but idk what else is wrong rn. Check
         # eval_obj has attributes:
         # -transports_list: list of len num_players. At the index corresponding to their player_num, this list will be None if 
         #       the players is not transporting and will be a sub-list of the player's transport action objects if they are. 
         # -cancel_list: list of len num_players. At the index corresponding to player_num, this list will be None if no cancellation
         #       objects are targetted at the player and will be a sub-list of the corresponding cancellation action objects if they are.
-        # -affected_locations: list of len num_players. At the index corresponding to their player_num, will be -2 if they are not being
-        #       transported, and -1 if they are. Passed into buildNodeList and used to track the index of the node set that contains 
-        #       a transport of that player. 
+        # -affected_locations: list of len num_players. At the index corresponding to their player_num, will be 0 if they are not being
+        #       transported, and 1 if they are. 
         # -nodes_to_eval: initialized to empty list. Used to hold eval status (0: eval not needed, 1: eval needed, 2: remove node) of
         #       the transport node sets constructed by buildNodeList.
         # -nxt_nodes_to_eval: initialized to empty list. Used to hold eval status (0: eval not needed, 1: eval needed, 2: remove node) of
@@ -1361,6 +1368,7 @@ class game:
         # set notifications for transported targets
         for node_set in node_list:
             for target in node_set['targets']:
+                self.players[target].transported = 1 # *** temporary implementation for shooting ?
                 for noti in range(node_set['targets'][target]):
                     self.players[target].notifications.append("You were transported!")
 
