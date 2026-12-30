@@ -73,11 +73,6 @@ class game:
                 sys.exit("Error, no valid role category detected in: " + current_line) 
     
     def parseStatusFile(self, status_file,vote_target = None):
-        with open(status_file, "r") as status_file:
-            data = json.load(status_file)
-
-        self.filename = data["filename"]
-
         self.categories = {}
 
         self.players = []
@@ -87,15 +82,22 @@ class game:
         self.players_regex = "Mafia"
         mafia_dict = {}
         self.mafia_obj = None
+        self.action_queue = []
         
         self.num_town = 0
         self.living_medium = 0
         self.num_living = 0
         self.town_death = 0 
 
-        self.night_num = data["night"] + 1
         # *** Add parsing for dead players that can act (Medium seance, Jester haunt)
 
+        with open(status_file, "r") as status_file:
+            data = json.load(status_file)
+
+        self.filename = data["filename"]
+        self.night_num = data["night"] + 1
+
+        self.scheduled_actions = data["scheduled_actions"]
 
         for role_slot in data["role_slots"]:
             self.categories[role_slot] = data["role_slots"][role_slot]
@@ -139,12 +141,12 @@ class game:
                 notified_player.getDeathInfo(self.players[vote_target], is_vote=1) # *** kinda brute force, hopefully change when making day phase script
             self.players[vote_target].perpetuated["living_status"] = 0
             self.num_living -= 1
-
+        
+        # initialize Mafia class object if any members of the Mafia are alive
         if mafia_dict:
             self.mafia_obj = mafiaFactionClass(mafia_dict, self.night_num, self.num_living > int(len(self.players) / 2))
     
     def parseActionFile(self, action_file):
-        self.action_queue = []
         file = open(action_file, 'r')
         #self.night_num =  
         #self.night_num = re.sub(r"\n","",self.night_num)
@@ -267,6 +269,7 @@ class game:
             "tracking" : self.queueResolution,
             "stalking" : self.queueResolution,
             "resolve_observing" : self.resolveObserve,
+            "dying from guilt" : self.resolveGuilt,
             "wiretapping" : self.resolveWiretap
         }
 
@@ -297,6 +300,13 @@ class game:
         
         # *** This is a temp fix and resolution stuff needs to be cleaned up
         self.resolution_dict = {}
+
+        # queue any scheduled actions and reset game.scheduled_actions so new entries can be collected
+        if self.scheduled_actions:
+            for player_num in self.scheduled_actions:
+                for action in self.scheduled_actions[player_num]:
+                    self.action_queue.append(actionObject(action, targets=[int(player_num)])) # note player_num here is stored as a string in the JSON
+            self.scheduled_actions = {}
 
         if self.mafia_obj:
             if not ((self.mafia_obj.actions) and self.mafia_obj.actions[0].action == "arming"): # *** change this to dict blah blah
@@ -391,6 +401,9 @@ class game:
         print("No f'n associated with action: " + action_obj.action) # *** for testing, probably remove
 
         return 0
+
+    def resolveGuilt(self, action_obj):
+        self.killPlayer(action_obj.targets[0], action_obj)
 
     def resolveObserve(self, obs_action):
         night_visits = {}
@@ -500,7 +513,9 @@ class game:
 
             dying_player = self.players[player_num]
             dying_player.perpetuated["living_status"] = 0
-            if death_source.action == "sacrificing":
+
+            # sacrificing and dying from guilt don't include 'were'
+            if re.match(r"sa|dy", death_source.action):
                 dying_player.notifications.append("You " + death_message_dict[death_source.action] + "!")
             else:
                 dying_player.notifications.append("You were " + death_message_dict[death_source.action] + "!")
@@ -538,7 +553,8 @@ class game:
             dead_player = self.getTargetPlayerAbs(dead_player_num)
             noti = dead_player.player_name + " died last night. "
             for death_source in self.death_announcements[dead_player_num]:
-                if death_source == "sacrificing":
+                # sacrificing and dying from guilt don't include 'was'
+                if re.match(r"sa|dy", death_source):
                     noti += "He/She " + death_message_dict[death_source] + ". "
                 else:
                     noti += "He/She was " + death_message_dict[death_source] + ". "
@@ -924,10 +940,7 @@ class game:
         # *** TO-DO here:
         #       -add indeterminancy info
         #       -add BG/Arso interaction
-        #       -add BG/Mafioso interaction
-        #       -add vest/shield/jail functionality
-        #       -fix WW "you attacked someone!"
-        #       -add WW immunity flag?
+        #       -fix WW "you attacked someone!" *** I think this is fine?
         # *** debug code
         #for player_num in self.atks_dict:
             #print(player_num)
@@ -1148,6 +1161,15 @@ class game:
 
         # *** idk that this needs to be its own function, assess
         self.killPlayer(attacked_player.player_num, attack_obj)
+
+        if re.match("sh", attack_obj.action) and attacked_player.faction == faction_dict["Town"]:
+            # *** this was "killed" last I received it, I am rebelling against that or smth
+            attack_obj.player.notifications.append("You shot a member of the Town! You will die of guilt tomorrow night.")
+            attack_obj.player.perpetuated["bullets"] = 0
+            if attack_obj.player.player_num in self.scheduled_actions:
+                self.scheduled_actions[attack_obj.player.player_num].append("dying from guilt")
+            else:
+                self.scheduled_actions[attack_obj.player.player_num] = ["dying from guilt"]
 
         # *** needs all the logic surrounding disguises and cleans. Also need to figure out announcement order.
         if(self.players[attacked_player.player_num].role_name == "Retributionist"):
