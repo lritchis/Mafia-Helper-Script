@@ -350,7 +350,7 @@ class game:
 
     def processVisit(self, action_obj):
         # *** Trap and hallow still need to be integrated into f'n to process transports and cancels
-        action_obj.targets_player_num = action_obj.targets.copy # *** this is used in Doc to track self-save. Shouldn't be needed. Remove.
+        #action_obj.targets_player_num = action_obj.targets.copy # *** this is used in Doc to track self-save. Shouldn't be needed. Remove. # *** Just commented out for now, in case
         for i in range(len(action_obj.targets)):
             action_obj.targets[i] = self.getTargetPlayer(action_obj.targets[i])
             action_obj.targets[i].visitors.append(action_obj.player) 
