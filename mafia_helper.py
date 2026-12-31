@@ -235,7 +235,7 @@ class game:
             "alerting" : self.setActionAttribute,
             "transporting" : self.queueResolution,
             "resolve_transporting" : self.resolveTransports,
-            "hallowing" : self.resolveHallow,
+            "hallowing" : self.applyHallowed,
             "controlling" : self.resolveControl,
             "blocking" : self.resolveBlock,
             "disguising" : self.queueResolution,
@@ -269,6 +269,7 @@ class game:
             "tracking" : self.queueResolution,
             "stalking" : self.queueResolution,
             "resolve_observing" : self.resolveObserve,
+            "resolve_hallowing" : self.resolveHallows,
             "dying from guilt" : self.resolveGuilt,
             "wiretapping" : self.resolveWiretap
         }
@@ -386,9 +387,12 @@ class game:
             # *** note hallow not currently cancelling the visit
             if "hallow_cancels" in action_dict[action_obj.action]:
                 for target in action_obj.targets:
-                    if getattr(target, "hallowed", 0):
-                        action_obj.player.notifications.append("Your " + action_obj.action + " was blocked by the Medium's hallow!")
+                    if getattr(target, "hallowed_by", 0):
+                        action_obj.player.notifications.append("Your " + action_obj.action + " was blocked by a Priest's hallow!")
                         action_obj.cancelled = 1
+
+                        for hallower in target.hallowed_by:
+                            hallower.successful_hallow = 1
 
                 if action_obj.cancelled:
                     for target in action_obj.targets:
@@ -736,8 +740,18 @@ class game:
                         action_obj.player.player_name + " reviving " + target.player_name + ")")
         return 1
 
-    def resolveHallow(self, action_obj):
-        action_obj.targets[0].hallowed = 1
+    def applyHallowed(self, action_obj):
+        if getattr(action_obj.targets[0], "hallowed_by", 0):
+            action_obj.targets[0].hallowed_by.add(action_obj.player)
+        else:
+             action_obj.targets[0].hallowed_by = {action_obj.player}
+
+        self.queueResolution(action_obj)
+
+    def resolveHallows(self, resolution_obj):
+        for hallow_action in self.resolution_dict["resolve_hallowing"]["hallowing"]:
+            if hasattr(hallow_action.player, "successful_hallow"):
+                hallow_action.player.notifications.append("Your hallow prevented an action!")
 
     def grantTempImmunity(self, action_obj):
         for target in action_obj.targets:
