@@ -139,11 +139,11 @@ action_dict = {
     "counterattacking" : {"priority" : autoIncrementPrio(), # used to create Bodyguard counterattack 
                              "is_visit" : 0,
                              "targeted" : 0
-            },
+    },
     "sacrificing" : {"priority" : autoIncrementPrio(), # used to create the attack on Bodyguards 
                          "is_visit" : 0,
                          "targeted" : 0
-        },
+    },
     "saving" : {"priority" : autoIncrementPrio(),
                      "is_visit" : 1,
                      "max_targets" : 1,
@@ -207,14 +207,14 @@ action_dict = {
                          "targeted" : 1,
                          "hallow_cancels" : 1
     },
+    "loading" : {"priority" : autoIncrementPrio(),
+                             "is_visit" : 0,
+                             "targeted" : 0
+    },
     "shooting" : {"priority" : autoIncrementPrio(),
                          "is_visit" : 1,
                          "max_targets" : 1,
                          "targeted" : 1
-    },
-    "loading" : {"priority" : autoIncrementPrio(),
-                         "is_visit" : 0,
-                         "targeted" : 0
     },
     "killing" : {"priority" : autoIncrementPrio(),
                     "is_visit" : 1,
