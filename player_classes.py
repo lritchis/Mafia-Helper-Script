@@ -286,10 +286,11 @@ class docClass (player):
     def act(self, action_obj):
         match action_obj.action:
             case "saving":
-                if action_obj.targets_player_num != self.player_num:
-                    return 1
+                if action_obj.targets[0] is self:
+                    sys.exit("Error in docClass.act(): " + self.player_name + " self-saving without using self-save action.")
                 else:
-                    sys.exit("Error in docClass.act: " + self.player_name + " self-saving without using self-save action.") # *** needs tested
+                    return 1
+                
             case "self-saving":
                 self.perpetuated["self-save"] = 0
 
