@@ -1064,7 +1064,11 @@ class game:
                     # *** can be made better I think
                     self.players[attack_obj.player.player_num].notifications.append("You attacked someone!")
 
-                if defense_state: # using the state condition prevents issues like inapplicable BGs from being an issue
+                # using the state condition prevents issues like inapplicable BGs from being an issue # *** need to think about this again lol
+                if defense_state and not (
+                # also check for blessing and a Town attack (bless does not save in that case). 
+                # This method only works because blessing is the last defense state and all Town attacks are prioritized.
+                defenses_dict[player_num].state == defense_state_map["blessing"] and atks_dict[player_num].state <= atk_state_map["shooting"]): 
                     defense_obj = defenses_dict[player_num].getAction(defense_state)
 
                     defense_state = self.resolveAtkDefense(attack_obj, defenses_dict, defense_obj, defense_state, player_num)
