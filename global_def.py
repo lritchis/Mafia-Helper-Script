@@ -301,6 +301,10 @@ action_dict = {
                          "is_visit" : 0,
                          "targeted" : 0
     },
+    "resolve_hallowing" : {"priority" : autoIncrementPrio(),
+                             "is_visit" : 0,
+                             "targeted" : 0
+    },
     "dying from guilt" : {"priority" : autoIncrementPrio(),
                          "is_visit" : 0,
                          "targeted" : 0
